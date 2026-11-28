@@ -1,0 +1,740 @@
+/* Notes: the user interface. Depends on db.js, github.js and sync.js. */
+(function () {
+  'use strict';
+
+  const DB = self.NotesDB;
+  const GH = self.GitHub;
+  const Sync = self.NotesSync;
+
+  const SAVE_DELAY = 300;    // ms after typing stops before saving on the device
+  const SYNC_DELAY = 3000;   // ms after the last save before sending it to GitHub
+  const POLL_EVERY = 60000;  // check GitHub for changes made on other devices
+  const narrow = window.matchMedia('(max-width: 760px)');
+
+  const byId = (id) => document.getElementById(id);
+  const els = {
+    setup: byId('setup'),
+    setupForm: byId('setup-form'),
+    setupTitle: byId('setup-title'),
+    setupRepo: byId('setup-repo'),
+    setupToken: byId('setup-token'),
+    setupError: byId('setup-error'),
+    setupSubmit: byId('setup-submit'),
+    setupCancel: byId('setup-cancel'),
+    setupDanger: byId('setup-danger'),
+    setupCurrent: byId('setup-current'),
+    setupDisconnect: byId('setup-disconnect'),
+    main: byId('main'),
+    list: byId('note-list'),
+    emptyList: byId('empty-list'),
+    search: byId('search'),
+    newBtn: byId('new-btn'),
+    syncBtn: byId('sync-btn'),
+    syncLabel: byId('sync-label'),
+    settingsBtn: byId('settings-btn'),
+    editor: byId('editor'),
+    backBtn: byId('back-btn'),
+    deleteBtn: byId('delete-btn'),
+    noteMeta: byId('note-meta'),
+    noNote: byId('no-note'),
+    updateBanner: byId('update-banner'),
+    updateBtn: byId('update-btn'),
+    toast: byId('toast'),
+    toastMsg: byId('toast-msg'),
+    toastAction: byId('toast-action'),
+  };
+
+  const state = {
+    config: null,
+    notes: [],
+    currentId: null,
+    query: '',
+    syncing: false,
+    syncError: null,       // { message, kind } from the last failed sync
+    lastSync: 0,
+    saveTimer: null,
+    saving: null,          // promise while a save is in flight
+    syncTimer: null,
+    reg: null,             // service worker registration
+    updateRequested: false,
+    editorInHistory: false,
+    ignorePop: false,
+    disconnectArmed: false,
+  };
+
+  /* ---------- helpers ---------- */
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  const current = () => state.notes.find((n) => n.id === state.currentId) || null;
+  const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  function isPending(note) {
+    if (!note.dirty) return false;
+    if (!note.sha && (note.deleted || !note.content.trim())) return false; // nothing to send
+    return true;
+  }
+  const pendingCount = () => state.notes.filter(isPending).length;
+
+  function snippetOf(content) {
+    return content
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(1)
+      .map((line) => line.replace(/^(#{1,6}|[-*+>]|\d+\.)\s+/, ''))
+      .join(' ')
+      .slice(0, 160);
+  }
+
+  function relTime(ts) {
+    const minutes = Math.round((Date.now() - ts) / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return minutes + ' min ago';
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return hours + (hours === 1 ? ' hour ago' : ' hours ago');
+    const d = new Date(ts);
+    const now = new Date();
+    if (d >= new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)) return 'yesterday';
+    return d.toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    });
+  }
+
+  function describeError(err, context) {
+    switch (err && err.kind) {
+      case 'network':
+        return "Can't reach GitHub. Check your internet connection.";
+      case 'auth':
+        return context === 'setup'
+          ? "GitHub didn't accept this token. Check that you copied all of it and that it hasn't expired."
+          : 'GitHub no longer accepts your token. It may have expired. Add a new one in Settings.';
+      case 'notfound':
+        return "Repository not found, or the token doesn't have access to it.";
+      case 'forbidden':
+        return "The token isn't allowed to change this repository. Give it Contents: Read and write.";
+      case 'ratelimit':
+        return 'GitHub is limiting requests right now. Try again in a few minutes.';
+      default:
+        return 'GitHub error: ' + ((err && err.message) || 'unknown problem');
+    }
+  }
+
+  /* ---------- rendering ---------- */
+
+  function render() {
+    renderList();
+    renderEditor();
+    renderStatus();
+  }
+
+  function visibleNotes() {
+    const q = state.query.trim().toLowerCase();
+    return state.notes
+      .filter((n) => !n.deleted && (n.content.trim() || n.id === state.currentId))
+      .filter((n) => !q || n.content.toLowerCase().includes(q))
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
+  function renderList() {
+    const notes = visibleNotes();
+    els.list.replaceChildren(...notes.map(noteItem));
+    els.emptyList.hidden = notes.length > 0;
+    els.emptyList.textContent = state.query.trim() ? 'No notes match your search.' : 'No notes yet.';
+  }
+
+  function noteItem(note) {
+    const btn = el('button', 'note-item');
+    btn.type = 'button';
+    btn.dataset.id = note.id;
+    if (note.id === state.currentId) btn.setAttribute('aria-current', 'true');
+
+    const when = el('span', 'note-when', capitalize(relTime(note.updatedAt)));
+    if (isPending(note)) {
+      const dot = el('span', 'unsynced-dot');
+      dot.title = 'Not synced yet';
+      when.append(dot, el('span', 'sr-only', ', not synced yet'));
+    }
+    btn.append(
+      el('span', 'note-title', Sync.titleOf(note.content)),
+      el('span', 'note-snippet', snippetOf(note.content) || ' '),
+      when
+    );
+    const li = el('li');
+    li.append(btn);
+    return li;
+  }
+
+  function renderEditor() {
+    const note = current();
+    els.main.classList.toggle('show-editor', !!note);
+    els.editor.hidden = !note;
+    els.noNote.hidden = !!note;
+    els.deleteBtn.disabled = !note;
+    if (!note) els.noteMeta.textContent = '';
+    else if (!note.sha && !note.content.trim()) els.noteMeta.textContent = 'New note';
+    else els.noteMeta.textContent = 'Edited ' + relTime(note.updatedAt) + (isPending(note) ? ' · not synced yet' : '');
+  }
+
+  function renderStatus() {
+    const pending = pendingCount();
+    const err = state.syncError;
+    let kind;
+    let label;
+    let title;
+    if (state.syncing) {
+      kind = 'syncing';
+      label = 'Syncing…';
+      title = 'Syncing with GitHub';
+    } else if (!navigator.onLine || (err && err.kind === 'network')) {
+      kind = 'offline';
+      label = pending ? `Offline · ${pending} unsynced` : 'Offline';
+      title = 'Changes are saved on this device and will sync when you are back online.';
+    } else if (err) {
+      kind = 'error';
+      label = err.kind === 'auth' ? 'Token rejected' : 'Sync error';
+      title = describeError(err);
+    } else if (pending) {
+      kind = 'pending';
+      label = `${pending} unsynced`;
+      title = 'Sync now';
+    } else if (!state.lastSync) {
+      kind = 'pending';
+      label = 'Sync now';
+      title = 'Sync now';
+    } else {
+      kind = 'ok';
+      label = 'Synced';
+      title = `Last synced ${relTime(state.lastSync)}. Click to sync now.`;
+    }
+    els.syncBtn.dataset.state = kind;
+    els.syncLabel.textContent = label;
+    els.syncBtn.title = title;
+  }
+
+  /* ---------- notes ---------- */
+
+  async function reloadNotes() {
+    state.notes = await DB.getAll();
+    state.lastSync = (await DB.kvGet('lastSync')) || 0;
+    const note = current();
+    if (state.currentId && (!note || note.deleted)) {
+      requestCloseEditor(); // deleted on another device
+      return;
+    }
+    // Show changes that sync pulled in, unless the user is in the middle of typing.
+    if (note && !state.saveTimer && !state.saving && els.editor.value !== note.content) {
+      const { selectionStart, selectionEnd } = els.editor;
+      els.editor.value = note.content;
+      els.editor.setSelectionRange(Math.min(selectionStart, note.content.length), Math.min(selectionEnd, note.content.length));
+    }
+    render();
+  }
+
+  /* Switching notes updates the screen immediately (so nothing typed is lost);
+     saving the previous note finishes in the background. flushSave() reads the
+     editor synchronously, before it's swapped. */
+  async function openNote(id) {
+    if (id === state.currentId) return;
+    const previous = state.currentId;
+    const saved = flushSave();
+    state.currentId = id;
+    const note = current();
+    els.editor.value = note ? note.content : '';
+    els.editor.scrollTop = 0;
+    pushEditorHistory();
+    render();
+    await saved;
+    await discardIfEmpty(previous);
+    renderList();
+  }
+
+  async function createNote(content) {
+    const previous = state.currentId;
+    const saved = flushSave();
+    const note = { id: Sync.newId(), content: content || '', updatedAt: Date.now(), sha: null, dirty: true, deleted: false };
+    const stored = DB.put(note); // queued before any save of this note, so it always lands first
+    state.notes.push(note);
+    if (state.query) {
+      state.query = '';
+      els.search.value = '';
+    }
+    state.currentId = note.id;
+    els.editor.value = note.content;
+    pushEditorHistory();
+    render();
+    els.editor.focus();
+    await Promise.all([saved, stored]);
+    await discardIfEmpty(previous);
+    renderList();
+    if (note.content) {
+      Sync.broadcast('notes-changed');
+      scheduleSync();
+    }
+  }
+
+  /* A new note that was never written in is removed when you leave it. */
+  async function discardIfEmpty(id) {
+    if (!id) return;
+    const removed = await DB.update(id, (cur) => (cur && !cur.sha && !cur.content.trim() ? null : undefined));
+    if (removed === null) state.notes = state.notes.filter((n) => n.id !== id);
+  }
+
+  async function deleteCurrent() {
+    const id = state.currentId;
+    if (!id) return;
+    await flushSave();
+    const snapshot = await DB.get(id);
+    if (!snapshot) return;
+    // Synced notes are marked for deletion on GitHub; unsynced ones just disappear.
+    await DB.update(id, (cur) => (cur ? (cur.sha ? { ...cur, deleted: true, dirty: true } : null) : undefined));
+    requestCloseEditor();
+    await reloadNotes();
+    Sync.broadcast('notes-changed');
+    scheduleSync();
+    if (snapshot.content.trim()) showToast('Note deleted', 'Undo', () => undoDelete(snapshot));
+  }
+
+  async function undoDelete(snapshot) {
+    await DB.update(snapshot.id, (cur) => (cur
+      ? { ...cur, deleted: false, dirty: cur.sha === snapshot.sha ? snapshot.dirty : true }
+      : { ...snapshot, deleted: false, dirty: true, sha: null })); // already deleted on GitHub: re-create it
+    await reloadNotes();
+    Sync.broadcast('notes-changed');
+    scheduleSync();
+    openNote(snapshot.id);
+  }
+
+  /* ---------- phone layout: the editor is its own screen, and Back returns to the list ---------- */
+
+  function pushEditorHistory() {
+    if (narrow.matches && state.currentId && !state.editorInHistory) {
+      history.pushState({ editor: true }, '');
+      state.editorInHistory = true;
+    }
+  }
+
+  function requestCloseEditor() {
+    if (state.editorInHistory) {
+      state.editorInHistory = false;
+      state.ignorePop = true;
+      history.back();
+    }
+    closeEditor();
+  }
+
+  async function closeEditor() {
+    const previous = state.currentId;
+    const saved = flushSave();
+    state.currentId = null;
+    render();
+    await saved;
+    await discardIfEmpty(previous);
+    renderList();
+  }
+
+  window.addEventListener('popstate', () => {
+    if (state.ignorePop) {
+      state.ignorePop = false;
+      return;
+    }
+    if (state.editorInHistory) {
+      state.editorInHistory = false;
+      closeEditor();
+    }
+  });
+
+  narrow.addEventListener('change', () => pushEditorHistory());
+
+  /* ---------- saving on the device, then syncing to GitHub ---------- */
+
+  function onInput() {
+    clearTimeout(state.saveTimer);
+    state.saveTimer = setTimeout(() => {
+      state.saveTimer = null;
+      saveNow();
+    }, SAVE_DELAY);
+  }
+
+  function flushSave() {
+    if (state.saveTimer) {
+      clearTimeout(state.saveTimer);
+      state.saveTimer = null;
+      return saveNow();
+    }
+    return state.saving || Promise.resolve();
+  }
+
+  function saveNow() {
+    const id = state.currentId;
+    const content = els.editor.value;
+    const task = (async () => {
+      if (!id) return;
+      try {
+        const saved = await DB.update(id, (cur) => (cur && !cur.deleted && cur.content !== content
+          ? { ...cur, content, updatedAt: Date.now(), dirty: true }
+          : undefined));
+        if (!saved) return;
+        const i = state.notes.findIndex((n) => n.id === id);
+        if (i >= 0) state.notes[i] = saved;
+        else state.notes.push(saved);
+        render();
+        Sync.broadcast('notes-changed');
+        scheduleSync();
+      } catch (err) {
+        console.error(err);
+        showToast("Couldn't save on this device: " + err.message);
+      }
+    })();
+    state.saving = task;
+    const clear = () => { if (state.saving === task) state.saving = null; };
+    task.then(clear, clear);
+    return task;
+  }
+
+  function scheduleSync(delay) {
+    clearTimeout(state.syncTimer);
+    state.syncTimer = setTimeout(() => syncNow(), delay == null ? SYNC_DELAY : delay);
+  }
+
+  async function syncNow(options) {
+    const manual = !!(options && options.manual);
+    clearTimeout(state.syncTimer);
+    state.syncTimer = null;
+    await flushSave();
+    if (!state.config) return;
+    if (!navigator.onLine) {
+      renderStatus();
+      requestBackgroundSync();
+      if (manual) showToast("You're offline. Your changes are saved on this device and will sync when you're back online.");
+      return;
+    }
+    try {
+      await Sync.run();
+    } catch (err) {
+      if (err.kind === 'network') requestBackgroundSync();
+      if (manual) showToast(describeError(err));
+    }
+  }
+
+  /* Ask the browser to sync from the service worker once it's back online, even if the app is closed. */
+  async function requestBackgroundSync() {
+    try {
+      const reg = state.reg || (navigator.serviceWorker && (await navigator.serviceWorker.getRegistration()));
+      if (reg && reg.sync) await reg.sync.register('notes-sync');
+    } catch (_) {
+      /* Background Sync not available: the app syncs next time it's opened instead. */
+    }
+  }
+
+  Sync.on((msg) => {
+    switch (msg.type) {
+      case 'sync-start':
+        state.syncing = true;
+        renderStatus();
+        break;
+      case 'sync-done':
+        state.syncing = false;
+        state.syncError = null;
+        reloadNotes();
+        break;
+      case 'sync-error':
+        state.syncing = false;
+        state.syncError = { message: msg.message, kind: msg.kind };
+        reloadNotes();
+        break;
+      case 'notes-changed':
+        reloadNotes();
+        break;
+      case 'conflict':
+        showToast(`“${msg.title}” was also changed on another device, so both versions were kept.`, null, null, 8000);
+        break;
+      case 'restored':
+        showToast(`“${msg.title}” was edited on another device, so it wasn't deleted.`, null, null, 8000);
+        break;
+    }
+  });
+
+  /* ---------- connect / settings ---------- */
+
+  function parseRepo(input) {
+    const s = input.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
+    const m = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)$/.exec(s);
+    return m ? { owner: m[1], repo: m[2] } : null;
+  }
+
+  function showSetup(mode) {
+    const settings = mode === 'settings' && !!state.config;
+    els.setupTitle.textContent = settings ? 'Settings' : 'Connect your notes';
+    if (settings) {
+      const name = state.config.owner + '/' + state.config.repo;
+      els.setupRepo.value = name;
+      els.setupCurrent.textContent = name;
+    }
+    els.setupToken.value = '';
+    els.setupToken.placeholder = settings ? 'Leave blank to keep the current token' : 'github_pat_…';
+    els.setupCancel.hidden = !settings;
+    els.setupDanger.hidden = !settings;
+    resetDisconnect();
+    hideSetupError();
+    els.main.hidden = true;
+    els.setup.hidden = false;
+    if (!settings) els.setupRepo.focus();
+  }
+
+  function showMain() {
+    els.setup.hidden = true;
+    els.main.hidden = false;
+  }
+
+  function showSetupError(message) {
+    els.setupError.textContent = message;
+    els.setupError.hidden = false;
+  }
+  function hideSetupError() {
+    els.setupError.hidden = true;
+  }
+
+  function setBusy(busy) {
+    els.setupSubmit.disabled = busy;
+    els.setupSubmit.textContent = busy ? 'Connecting…' : state.config ? 'Save' : 'Connect';
+  }
+
+  async function onSetupSubmit(e) {
+    e.preventDefault();
+    hideSetupError();
+    const parsed = parseRepo(els.setupRepo.value);
+    if (!parsed) return showSetupError('Enter the repository as username/repository, for example octocat/notes.');
+
+    const prev = state.config;
+    const sameRepo = !!prev && prev.owner.toLowerCase() === parsed.owner.toLowerCase() && prev.repo.toLowerCase() === parsed.repo.toLowerCase();
+    const token = els.setupToken.value.trim() || (sameRepo ? prev.token : '');
+    if (!token) return showSetupError('Paste a GitHub access token.');
+    if (prev && !sameRepo && pendingCount() > 0) {
+      return showSetupError(`You have unsynced changes for ${prev.owner}/${prev.repo}. Sync them before switching repositories.`);
+    }
+
+    setBusy(true);
+    try {
+      const repo = await GH.getRepo({ owner: parsed.owner, repo: parsed.repo, token });
+      if (!repo.private) {
+        showSetupError('This repository is public, so anyone could read your notes. Make it private on GitHub, or use a private repository.');
+        return;
+      }
+      const cfg = { owner: repo.owner.login, repo: repo.name, branch: repo.default_branch || 'main', token };
+      if (prev && !sameRepo) await DB.clearNotes(); // those notes belong to the other repository
+      await DB.kvSet('config', cfg);
+      state.config = cfg;
+      state.syncError = null;
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      showMain();
+      await reloadNotes();
+      syncNow({ manual: true });
+    } catch (err) {
+      showSetupError(describeError(err, 'setup'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function resetDisconnect() {
+    state.disconnectArmed = false;
+    els.setupDisconnect.textContent = 'Disconnect this device';
+  }
+
+  async function onDisconnect() {
+    if (!state.disconnectArmed) {
+      const pending = pendingCount();
+      state.disconnectArmed = true;
+      els.setupDisconnect.textContent = pending
+        ? `Discard ${pending} unsynced change${pending === 1 ? '' : 's'} and disconnect`
+        : 'Press again to disconnect';
+      return;
+    }
+    await DB.clearAll();
+    state.config = null;
+    state.notes = [];
+    state.currentId = null;
+    state.syncError = null;
+    state.lastSync = 0;
+    els.setupRepo.value = '';
+    setBusy(false);
+    showSetup('connect');
+  }
+
+  /* ---------- app updates (service worker) ---------- */
+
+  async function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+      // updateViaCache 'none': always check GitHub Pages for a new sw.js, ignoring the HTTP cache.
+      const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      if (!reg) return;
+      state.reg = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const worker = reg.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdate(worker);
+        });
+      });
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (state.updateRequested) location.reload();
+      });
+    } catch (err) {
+      console.warn('Service worker not registered:', err);
+    }
+  }
+
+  function showUpdate(worker) {
+    els.updateBanner.hidden = false;
+    els.updateBtn.onclick = async () => {
+      els.updateBtn.disabled = true;
+      state.updateRequested = true;
+      await flushSave();
+      worker.postMessage('skip-waiting');
+    };
+  }
+
+  /* ---------- toast ---------- */
+
+  let toastTimer = null;
+  function showToast(message, actionLabel, onAction, ms) {
+    els.toastMsg.textContent = message;
+    els.toastAction.hidden = !actionLabel;
+    els.toastAction.textContent = actionLabel || '';
+    els.toastAction.onclick = actionLabel
+      ? () => {
+          hideToast();
+          onAction();
+        }
+      : null;
+    els.toast.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, ms || 5000);
+  }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    els.toast.hidden = true;
+  }
+
+  /* ---------- Android share sheet: "Share → Notes" opens the app with the shared text ---------- */
+
+  function takeSharedText() {
+    const params = new URLSearchParams(location.search);
+    if (!['share_title', 'share_text', 'share_url'].some((k) => params.has(k))) return null;
+    history.replaceState(null, '', location.pathname);
+    const title = (params.get('share_title') || '').trim();
+    const text = (params.get('share_text') || '').trim();
+    const url = (params.get('share_url') || '').trim();
+    const parts = [];
+    if (title) parts.push(title);
+    if (text && text !== title) parts.push(text);
+    if (url && !text.includes(url)) parts.push(url);
+    return parts.join('\n\n') || null;
+  }
+
+  /* ---------- wiring ---------- */
+
+  els.setupForm.addEventListener('submit', onSetupSubmit);
+  els.setupCancel.addEventListener('click', () => {
+    showMain();
+    render();
+  });
+  els.setupDisconnect.addEventListener('click', onDisconnect);
+  els.settingsBtn.addEventListener('click', async () => {
+    await flushSave();
+    showSetup('settings');
+  });
+
+  els.newBtn.addEventListener('click', () => createNote(''));
+  els.list.addEventListener('click', (e) => {
+    const item = e.target.closest('.note-item');
+    if (item) openNote(item.dataset.id);
+  });
+  els.search.addEventListener('input', () => {
+    state.query = els.search.value;
+    renderList();
+  });
+
+  els.editor.addEventListener('input', onInput);
+  els.editor.addEventListener('blur', () => flushSave());
+  els.backBtn.addEventListener('click', requestCloseEditor);
+  els.deleteBtn.addEventListener('click', deleteCurrent);
+
+  els.syncBtn.addEventListener('click', () => {
+    const err = state.syncError;
+    if (err && ['auth', 'notfound', 'forbidden'].includes(err.kind)) {
+      showToast(describeError(err), 'Settings', () => showSetup('settings'), 8000);
+      return;
+    }
+    syncNow({ manual: true });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      syncNow({ manual: true });
+    }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      // Leaving the app: save now, and make sure unsynced changes get sent.
+      flushSave().then(() => {
+        if (state.config && pendingCount()) {
+          requestBackgroundSync();
+          if (navigator.onLine) syncNow();
+        }
+      });
+    } else {
+      if (state.config) syncNow();
+      if (state.reg) state.reg.update().catch(() => {});
+    }
+  });
+
+  window.addEventListener('online', () => {
+    renderStatus();
+    syncNow();
+  });
+  window.addEventListener('offline', renderStatus);
+
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (state.config && navigator.onLine) syncNow();
+    if (!els.main.hidden) render(); // refresh "5 min ago" labels
+  }, POLL_EVERY);
+
+  /* ---------- start ---------- */
+
+  async function init() {
+    registerServiceWorker();
+    const shared = takeSharedText();
+    state.config = (await DB.kvGet('config')) || null;
+
+    if (!state.config) {
+      if (shared) {
+        await DB.put({ id: Sync.newId(), content: shared, updatedAt: Date.now(), sha: null, dirty: true, deleted: false });
+      }
+      setBusy(false);
+      showSetup('connect');
+      return;
+    }
+
+    setBusy(false);
+    showMain();
+    await reloadNotes();
+    if (shared) await createNote(shared);
+    syncNow();
+  }
+
+  init();
+})();
