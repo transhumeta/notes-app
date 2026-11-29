@@ -6,7 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Notes</title>
-  <meta name="description" content="Simple notes that work offline, saved as Markdown files in your own private GitHub repository.">
+  <meta name="description" content="Simple notes that work offline, with optional backup and sync to your own private GitHub repository.">
   <meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#19191b" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">
@@ -16,6 +16,7 @@
   <script src="js/db.js" defer></script>
   <script src="js/github.js" defer></script>
   <script src="js/sync.js" defer></script>
+  <script src="js/zip.js" defer></script>
   <script src="js/app.js" defer></script>
 </head>
 <body>
@@ -23,9 +24,9 @@
     <form id="setup-form" class="setup-card" novalidate>
       <div class="setup-head">
         <img src="icons/icon.svg" alt="" width="44" height="44">
-        <h1 id="setup-title">Connect your notes</h1>
+        <h1 id="setup-title">Back up &amp; sync</h1>
       </div>
-      <p class="lede">Notes are saved on this device and synced as Markdown files to a private GitHub repository that you own.</p>
+      <p id="setup-lede" class="lede"></p>
 
       <label class="field">
         <span>Repository</span>
@@ -50,12 +51,16 @@
 
       <div class="setup-actions">
         <button id="setup-submit" type="submit" class="btn primary">Connect</button>
-        <button id="setup-cancel" type="button" class="btn" hidden>Cancel</button>
+        <button id="setup-cancel" type="button" class="btn">Not now</button>
       </div>
 
-      <div id="setup-danger" class="setup-danger" hidden>
-        <p>Connected to <strong id="setup-current"></strong>. Disconnecting removes the token and the copy of your notes from this device. Your notes stay on GitHub.</p>
-        <button id="setup-disconnect" type="button" class="btn danger">Disconnect this device</button>
+      <div class="setup-device">
+        <p id="device-text"></p>
+        <button id="export-btn" type="button" class="btn">Download all notes (.zip)</button>
+        <div id="disconnect-actions" class="disconnect-actions" hidden>
+          <button id="setup-disconnect" type="button" class="btn">Disconnect from GitHub</button>
+          <button id="setup-wipe" type="button" class="btn danger">Disconnect and remove notes from this device</button>
+        </div>
       </div>
 
       <p class="fineprint">Your token is stored only in this browser and is sent only to api.github.com.</p>
@@ -66,9 +71,9 @@
     <aside class="sidebar" aria-label="Notes">
       <header class="bar">
         <h1 class="brand">Notes</h1>
-        <button id="sync-btn" type="button" class="status" data-state="pending">
+        <button id="sync-btn" type="button" class="status" data-state="off">
           <span class="dot" aria-hidden="true"></span>
-          <span id="sync-label">Sync now</span>
+          <span id="sync-label">Set up sync</span>
         </button>
         <button id="settings-btn" type="button" class="icon-btn" aria-label="Settings" title="Settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -78,6 +83,14 @@
       <div class="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input id="search" type="search" placeholder="Search" aria-label="Search notes" autocomplete="off">
+      </div>
+
+      <div id="nudge" class="nudge" hidden>
+        <p><strong>Your notes are only on this device.</strong> Back them up to GitHub and sync them to your other devices.</p>
+        <div class="nudge-actions">
+          <button id="nudge-connect" type="button" class="btn small primary">Set up sync</button>
+          <button id="nudge-dismiss" type="button" class="btn small">Not now</button>
+        </div>
       </div>
 
       <ul id="note-list" class="note-list"></ul>

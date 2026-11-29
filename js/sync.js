@@ -240,5 +240,8 @@
     }
   }
 
-  root.NotesSync = { run, on, broadcast, titleOf, newId };
+  /* Run fn while no sync can start (used when connecting or disconnecting). */
+  const exclusive = (fn) => withLock(fn);
+
+  root.NotesSync = { run, exclusive, on, broadcast, titleOf, newId };
 })(self);

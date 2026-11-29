@@ -84,8 +84,25 @@
       return out;
     },
 
+    /* Apply fn to every note in one transaction (same return rules as update). */
+    async updateAll(fn) {
+      const db = await open();
+      const tx = db.transaction('notes', 'readwrite');
+      const req = tx.objectStore('notes').openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return;
+        const out = fn(cursor.value);
+        if (out === null) cursor.delete();
+        else if (out !== undefined) cursor.update(out);
+        cursor.continue();
+      };
+      return done(tx);
+    },
+
     kvGet: (key) => read('kv', (s) => s.get(key)),
     kvSet: (key, value) => write('kv', (s) => s.put(value, key)),
+    kvDelete: (key) => write('kv', (s) => s.delete(key)),
     clearNotes: () => write('notes', (s) => s.clear()),
 
     async clearAll() {

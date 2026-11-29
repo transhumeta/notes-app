@@ -16,15 +16,21 @@
     setup: byId('setup'),
     setupForm: byId('setup-form'),
     setupTitle: byId('setup-title'),
+    setupLede: byId('setup-lede'),
     setupRepo: byId('setup-repo'),
     setupToken: byId('setup-token'),
     setupError: byId('setup-error'),
     setupSubmit: byId('setup-submit'),
     setupCancel: byId('setup-cancel'),
-    setupDanger: byId('setup-danger'),
-    setupCurrent: byId('setup-current'),
+    deviceText: byId('device-text'),
+    exportBtn: byId('export-btn'),
+    disconnectActions: byId('disconnect-actions'),
     setupDisconnect: byId('setup-disconnect'),
+    setupWipe: byId('setup-wipe'),
     main: byId('main'),
+    nudge: byId('nudge'),
+    nudgeConnect: byId('nudge-connect'),
+    nudgeDismiss: byId('nudge-dismiss'),
     list: byId('note-list'),
     emptyList: byId('empty-list'),
     search: byId('search'),
@@ -59,8 +65,12 @@
     updateRequested: false,
     editorInHistory: false,
     ignorePop: false,
-    disconnectArmed: false,
+    wipeArmed: false,
+    nudgeDismissedAt: 0,
+    persistAsked: false,
   };
+
+  const NUDGE_SNOOZE = 7 * 24 * 60 * 60 * 1000; // "Not now" hides the backup prompt for a week
 
   /* ---------- helpers ---------- */
 
@@ -75,11 +85,20 @@
   const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   function isPending(note) {
-    if (!note.dirty) return false;
+    if (!state.config || !note.dirty) return false; // without GitHub there's nothing to sync to
     if (!note.sha && (note.deleted || !note.content.trim())) return false; // nothing to send
     return true;
   }
   const pendingCount = () => state.notes.filter(isPending).length;
+  const noteCount = () => state.notes.filter((n) => !n.deleted && n.content.trim()).length;
+
+  /* Ask the browser not to clear our storage when space runs low. Without GitHub,
+     this device holds the only copy. Chrome decides silently; Firefox may ask once. */
+  function askPersistentStorage() {
+    if (state.persistAsked || !navigator.storage || !navigator.storage.persist) return;
+    state.persistAsked = true;
+    navigator.storage.persisted().then((granted) => granted || navigator.storage.persist()).catch(() => {});
+  }
 
   function snippetOf(content) {
     return content
@@ -133,6 +152,12 @@
     renderList();
     renderEditor();
     renderStatus();
+    renderNudge();
+  }
+
+  function renderNudge() {
+    const snoozed = Date.now() - state.nudgeDismissedAt < NUDGE_SNOOZE;
+    els.nudge.hidden = !!state.config || snoozed || noteCount() === 0;
   }
 
   function visibleNotes() {
@@ -189,7 +214,11 @@
     let kind;
     let label;
     let title;
-    if (state.syncing) {
+    if (!state.config) {
+      kind = noteCount() ? 'local' : 'off';
+      label = noteCount() ? 'Not backed up' : 'Set up sync';
+      title = 'Your notes are saved only on this device. Click to back them up and sync them with GitHub.';
+    } else if (state.syncing) {
       kind = 'syncing';
       label = 'Syncing…';
       title = 'Syncing with GitHub';
@@ -271,6 +300,7 @@
     pushEditorHistory();
     render();
     els.editor.focus();
+    askPersistentStorage();
     await Promise.all([saved, stored]);
     await discardIfEmpty(previous);
     renderList();
@@ -453,6 +483,13 @@
       case 'notes-changed':
         reloadNotes();
         break;
+      case 'config-changed': // connected or disconnected in another tab
+        DB.kvGet('config').then((cfg) => {
+          state.config = cfg || null;
+          state.syncError = null;
+          reloadNotes();
+        });
+        break;
       case 'conflict':
         showToast(`“${msg.title}” was also changed on another device, so both versions were kept.`, null, null, 8000);
         break;
@@ -470,23 +507,34 @@
     return m ? { owner: m[1], repo: m[2] } : null;
   }
 
-  function showSetup(mode) {
-    const settings = mode === 'settings' && !!state.config;
-    els.setupTitle.textContent = settings ? 'Settings' : 'Connect your notes';
-    if (settings) {
-      const name = state.config.owner + '/' + state.config.repo;
-      els.setupRepo.value = name;
-      els.setupCurrent.textContent = name;
-    }
+  /* One screen for both "connect GitHub" (not connected yet) and "settings" (connected). */
+  function showSetup() {
+    const connected = !!state.config;
+    const name = connected ? state.config.owner + '/' + state.config.repo : '';
+    els.setupTitle.textContent = connected ? 'Settings' : 'Back up & sync';
+    els.setupLede.textContent = connected
+      ? 'Your notes are saved on this device and synced to GitHub.'
+      : 'Your notes are saved on this device. Connect a private GitHub repository to back them up and sync them across your devices.';
+    if (connected) els.setupRepo.value = name;
     els.setupToken.value = '';
-    els.setupToken.placeholder = settings ? 'Leave blank to keep the current token' : 'github_pat_…';
-    els.setupCancel.hidden = !settings;
-    els.setupDanger.hidden = !settings;
-    resetDisconnect();
+    els.setupToken.placeholder = connected ? 'Leave blank to keep the current token' : 'github_pat_…';
+    els.setupCancel.textContent = connected ? 'Cancel' : 'Not now';
+    els.disconnectActions.hidden = !connected;
+    els.deviceText.replaceChildren();
+    if (connected) {
+      els.deviceText.append('Connected to ', el('strong', null, name), '.');
+    } else {
+      const n = noteCount();
+      els.deviceText.textContent = n
+        ? `${n} note${n === 1 ? ' is' : 's are'} saved only in this browser. Clearing the browser's data would delete ${n === 1 ? 'it' : 'them'}.`
+        : 'Notes are saved only in this browser until you connect GitHub.';
+    }
+    setBusy(false);
+    resetWipe();
     hideSetupError();
     els.main.hidden = true;
     els.setup.hidden = false;
-    if (!settings) els.setupRepo.focus();
+    if (!connected) els.setupRepo.focus();
   }
 
   function showMain() {
@@ -529,13 +577,28 @@
         return;
       }
       const cfg = { owner: repo.owner.login, repo: repo.name, branch: repo.default_branch || 'main', token };
-      if (prev && !sameRepo) await DB.clearNotes(); // those notes belong to the other repository
-      await DB.kvSet('config', cfg);
+      const target = (cfg.owner + '/' + cfg.repo).toLowerCase();
+      await Sync.exclusive(async () => {
+        if (prev && !sameRepo) {
+          await DB.clearNotes(); // switching repositories: those notes belong to the other one
+        } else if (!prev) {
+          // Notes on this device that were last synced with a different repository
+          // are treated as new notes for this one, so they get uploaded here.
+          const syncedRepo = await DB.kvGet('syncedRepo');
+          if (syncedRepo && syncedRepo !== target) {
+            await DB.updateAll((n) => (n.deleted ? null : { ...n, sha: null, dirty: true }));
+          }
+        }
+        await DB.kvSet('syncedRepo', target);
+        await DB.kvSet('config', cfg);
+      });
       state.config = cfg;
       state.syncError = null;
-      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+      askPersistentStorage();
+      Sync.broadcast('config-changed');
       showMain();
       await reloadNotes();
+      // Notes written before connecting have never been synced, so this sync uploads them.
       syncNow({ manual: true });
     } catch (err) {
       showSetupError(describeError(err, 'setup'));
@@ -544,29 +607,80 @@
     }
   }
 
-  function resetDisconnect() {
-    state.disconnectArmed = false;
-    els.setupDisconnect.textContent = 'Disconnect this device';
+  function resetWipe() {
+    state.wipeArmed = false;
+    els.setupWipe.textContent = 'Disconnect and remove notes from this device';
   }
 
-  async function onDisconnect() {
-    if (!state.disconnectArmed) {
+  /* Disconnect: notes stay here as local-only notes. We remember which repository
+     they were synced with, so reconnecting to it later carries on where it left off
+     (including edits and deletions made while disconnected). */
+  async function disconnect(removeNotes) {
+    await flushSave();
+    const repoKey = (state.config.owner + '/' + state.config.repo).toLowerCase();
+    await Sync.exclusive(async () => {
+      if (removeNotes) {
+        await DB.clearAll();
+      } else {
+        await DB.kvSet('syncedRepo', repoKey);
+        await DB.kvDelete('config');
+        await DB.kvDelete('lastSync');
+      }
+    });
+    state.config = null;
+    state.syncError = null;
+    state.syncing = false;
+    state.lastSync = 0;
+    if (removeNotes) state.nudgeDismissedAt = 0;
+    els.setupRepo.value = '';
+    Sync.broadcast('config-changed');
+    showMain();
+    await reloadNotes();
+    showToast(removeNotes ? 'Disconnected. Notes were removed from this device and are still on GitHub.' : 'Disconnected. Your notes are still on this device.');
+  }
+
+  function onWipe() {
+    if (!state.wipeArmed) {
       const pending = pendingCount();
-      state.disconnectArmed = true;
-      els.setupDisconnect.textContent = pending
-        ? `Discard ${pending} unsynced change${pending === 1 ? '' : 's'} and disconnect`
-        : 'Press again to disconnect';
+      state.wipeArmed = true;
+      els.setupWipe.textContent = pending
+        ? `Press again: ${pending} unsynced change${pending === 1 ? '' : 's'} will be lost`
+        : 'Press again to remove notes from this device';
       return;
     }
-    await DB.clearAll();
-    state.config = null;
-    state.notes = [];
-    state.currentId = null;
-    state.syncError = null;
-    state.lastSync = 0;
-    els.setupRepo.value = '';
-    setBusy(false);
-    showSetup('connect');
+    disconnect(true);
+  }
+
+  /* ---------- download all notes as a .zip of Markdown files ---------- */
+
+  function fileNameFor(title, used) {
+    const base = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').slice(0, 60) || 'Untitled';
+    let name = base + '.md';
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = `${base} (${i}).md`;
+    used.add(name.toLowerCase());
+    return name;
+  }
+
+  async function exportNotes() {
+    await flushSave();
+    const notes = (await DB.getAll())
+      .filter((n) => !n.deleted && n.content.trim())
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+    if (!notes.length) {
+      showToast('There are no notes to download yet.');
+      return;
+    }
+    const used = new Set();
+    const files = notes.map((n) => ({ name: fileNameFor(Sync.titleOf(n.content), used), text: n.content }));
+    const url = URL.createObjectURL(self.makeZip(files));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `notes-${new Date().toISOString().slice(0, 10)}.zip`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    showToast(`Downloaded ${files.length} note${files.length === 1 ? '' : 's'}.`);
   }
 
   /* ---------- app updates (service worker) ---------- */
@@ -649,10 +763,19 @@
     showMain();
     render();
   });
-  els.setupDisconnect.addEventListener('click', onDisconnect);
+  els.setupDisconnect.addEventListener('click', () => disconnect(false));
+  els.setupWipe.addEventListener('click', onWipe);
+  els.exportBtn.addEventListener('click', exportNotes);
   els.settingsBtn.addEventListener('click', async () => {
     await flushSave();
-    showSetup('settings');
+    showSetup();
+  });
+
+  els.nudgeConnect.addEventListener('click', () => showSetup());
+  els.nudgeDismiss.addEventListener('click', () => {
+    state.nudgeDismissedAt = Date.now();
+    DB.kvSet('nudgeDismissedAt', state.nudgeDismissedAt);
+    renderNudge();
   });
 
   els.newBtn.addEventListener('click', () => createNote(''));
@@ -671,9 +794,13 @@
   els.deleteBtn.addEventListener('click', deleteCurrent);
 
   els.syncBtn.addEventListener('click', () => {
+    if (!state.config) {
+      showSetup();
+      return;
+    }
     const err = state.syncError;
     if (err && ['auth', 'notfound', 'forbidden'].includes(err.kind)) {
-      showToast(describeError(err), 'Settings', () => showSetup('settings'), 8000);
+      showToast(describeError(err), 'Settings', () => showSetup(), 8000);
       return;
     }
     syncNow({ manual: true });
@@ -715,25 +842,16 @@
 
   /* ---------- start ---------- */
 
+  /* Opens straight to your notes. GitHub is optional: connect it any time to back up and sync. */
   async function init() {
     registerServiceWorker();
     const shared = takeSharedText();
     state.config = (await DB.kvGet('config')) || null;
-
-    if (!state.config) {
-      if (shared) {
-        await DB.put({ id: Sync.newId(), content: shared, updatedAt: Date.now(), sha: null, dirty: true, deleted: false });
-      }
-      setBusy(false);
-      showSetup('connect');
-      return;
-    }
-
-    setBusy(false);
+    state.nudgeDismissedAt = (await DB.kvGet('nudgeDismissedAt')) || 0;
     showMain();
     await reloadNotes();
     if (shared) await createNote(shared);
-    syncNow();
+    if (state.config) syncNow();
   }
 
   init();

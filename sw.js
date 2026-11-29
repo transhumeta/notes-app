@@ -2,7 +2,7 @@
    and syncs notes in the background when the connection comes back. */
 
 // Change this whenever you change ANY app file, or installed copies keep the old version.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'notes-shell-' + VERSION;
 const SHELL = [
   './',
@@ -12,6 +12,7 @@ const SHELL = [
   'js/db.js',
   'js/github.js',
   'js/sync.js',
+  'js/zip.js',
   'js/app.js',
   'icons/icon.svg',
   'icons/icon-192.png',
