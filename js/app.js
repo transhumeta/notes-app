@@ -10,9 +10,9 @@
   // Sync with GitHub every 5 minutes while the app is open (and whenever the sync button
   // is pressed). The tests set NOTES_SYNC_EVERY to a few seconds.
   const SYNC_EVERY = self.NOTES_SYNC_EVERY || 5 * 60 * 1000;
-  // While the app is open, check GitHub this often for changes from other devices
+  // While the app is open, check GitHub this often (10 seconds) for changes from other devices
   // (download only; one small request when nothing changed).
-  const CHECK_EVERY = self.NOTES_CHECK_EVERY || 20 * 1000;
+  const CHECK_EVERY = self.NOTES_CHECK_EVERY || 10 * 1000;
   const narrow = window.matchMedia('(max-width: 760px)');
 
   const byId = (id) => document.getElementById(id);
@@ -290,7 +290,7 @@
     } else if (pending) {
       kind = 'pending';
       label = `${pending} unsynced`;
-      title = 'Saved on this device. Syncs with GitHub every 5 minutes. Click to sync now.';
+      title = 'Saved on this device. Sent to GitHub when you leave the note, or within 5 minutes. Click to sync now.';
     } else if (!state.lastSync) {
       kind = 'pending';
       label = 'Sync now';
@@ -298,7 +298,7 @@
     } else {
       kind = 'ok';
       label = 'Synced';
-      title = `Last synced ${relTime(state.lastSync)}. Sends your changes every 5 minutes and checks for changes from your other devices every 20 seconds. Click to sync now.`;
+      title = `Last synced ${relTime(state.lastSync)}. Sends your changes when you leave a note (or every 5 minutes) and checks for changes from your other devices every 10 seconds. Click to sync now.`;
     }
     els.syncBtn.dataset.state = kind;
     els.syncLabel.textContent = label;
@@ -339,6 +339,7 @@
     render();
     await saved;
     await discardIfEmpty(previous);
+    sendIfChanged(previous);
     renderList();
   }
 
@@ -360,10 +361,19 @@
     askPersistentStorage();
     await Promise.all([saved, stored]);
     await discardIfEmpty(previous);
+    sendIfChanged(previous);
     renderList();
     if (note.content) {
       Sync.broadcast('notes-changed');
     }
+  }
+
+  /* Leaving a note you changed (back to the list, or opening/creating another note) sends
+     it to GitHub straight away, instead of waiting for the 5-minute sync. */
+  async function sendIfChanged(id) {
+    if (!id || !state.config) return;
+    const note = await DB.get(id);
+    if (note && isPending(note)) syncNow();
   }
 
   /* A new note that was never written in is removed when you leave it. */
@@ -421,6 +431,7 @@
     render();
     await saved;
     await discardIfEmpty(previous);
+    sendIfChanged(previous);
     renderList();
   }
 
@@ -493,7 +504,7 @@
     state.syncTimer = setTimeout(() => syncNow(), Math.max(0, last + SYNC_EVERY - Date.now()));
   }
 
-  /* Check for changes from other devices now, then every 20 seconds while the app is open. */
+  /* Check for changes from other devices now, then every 10 seconds while the app is open. */
   function startChecking() {
     stopChecking();
     if (!state.config || document.visibilityState === 'hidden') return;
