@@ -75,6 +75,18 @@
     /* Repositories the token can see (used to find the notes repository automatically). */
     listRepos: (cfg) => request(cfg, 'GET', '/user/repos?per_page=100&sort=updated'),
 
+    /* The sha of the branch's latest commit, or null for an empty repo. One small request,
+       used to check whether anything changed since we last looked. */
+    async getHead(cfg) {
+      try {
+        const data = await request(cfg, 'GET', `${repoPath(cfg)}/git/ref/heads/${filePath(cfg.branch)}`);
+        return data && data.object ? data.object.sha : null;
+      } catch (err) {
+        if (err.kind === 'empty' || err.kind === 'notfound') return null;
+        throw err;
+      }
+    },
+
     /* Every file in the repo. `ref` is a branch name or a tree sha. */
     async getTree(cfg, ref) {
       try {

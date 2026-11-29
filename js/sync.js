@@ -273,8 +273,52 @@
     }
   }
 
+  /* ---------- check: download changes from other devices, without sending anything ----------
+     One small request asks GitHub for the latest commit. Only if it changed since the last
+     check are the notes downloaded. Edits on this device that haven't been sent yet are
+     left alone; they go with the next full sync. Skipped if a sync is already running. */
+  let checking = null;
+  function check() {
+    if (running || checking) return checking || Promise.resolve(false);
+    checking = (async () => {
+      try {
+        return await tryLock(checkOnce);
+      } catch (err) {
+        return false; // a failed check is silent; the next full sync reports real problems
+      } finally {
+        checking = null;
+      }
+    })();
+    return checking;
+  }
+
+  /* Run fn with the lock only if it's free right now; otherwise skip (resolves false). */
+  function tryLock(fn) {
+    const nav = root.navigator;
+    if (!(nav && nav.locks && nav.locks.request)) return fn();
+    return nav.locks.request(LOCK, { ifAvailable: true }, (lock) => (lock ? fn() : false));
+  }
+
+  async function checkOnce() {
+    const cfg = await DB.kvGet('config');
+    if (!cfg) return false;
+    const controller = new AbortController();
+    current = controller;
+    try {
+      const ctx = { cfg: { ...cfg, signal: controller.signal }, tree: null, pushAgain: false };
+      const head = await GH.getHead(ctx.cfg);
+      if (head === (await DB.kvGet('remoteHead'))) return false; // nothing new
+      await pull(ctx);
+      await DB.kvSet('remoteHead', head);
+      emit('pulled');
+      return true;
+    } finally {
+      if (current === controller) current = null;
+    }
+  }
+
   /* Run fn while no sync can start (used when connecting or disconnecting). */
   const exclusive = (fn) => withLock(fn);
 
-  root.NotesSync = { run, cancel, exclusive, on, broadcast, titleOf, newId };
+  root.NotesSync = { run, check, cancel, exclusive, on, broadcast, titleOf, newId };
 })(self);

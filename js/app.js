@@ -10,6 +10,9 @@
   // Sync with GitHub every 5 minutes while the app is open (and whenever the sync button
   // is pressed). The tests set NOTES_SYNC_EVERY to a few seconds.
   const SYNC_EVERY = self.NOTES_SYNC_EVERY || 5 * 60 * 1000;
+  // While the app is open, check GitHub this often for changes from other devices
+  // (download only; one small request when nothing changed).
+  const CHECK_EVERY = self.NOTES_CHECK_EVERY || 20 * 1000;
   const narrow = window.matchMedia('(max-width: 760px)');
 
   const byId = (id) => document.getElementById(id);
@@ -76,6 +79,8 @@
     saving: null,          // promise while a save is in flight
     syncTimer: null,
     lastAttempt: 0,        // when this page last tried to sync (succeeded or not)
+    checkTimer: null,
+    checkLoop: 0,
     reg: null,             // service worker registration
     updateRequested: false,
     editorInHistory: false,
@@ -293,7 +298,7 @@
     } else {
       kind = 'ok';
       label = 'Synced';
-      title = `Last synced ${relTime(state.lastSync)}. Syncs every 5 minutes. Click to sync now.`;
+      title = `Last synced ${relTime(state.lastSync)}. Sends your changes every 5 minutes and checks for changes from your other devices every 20 seconds. Click to sync now.`;
     }
     els.syncBtn.dataset.state = kind;
     els.syncLabel.textContent = label;
@@ -488,6 +493,25 @@
     state.syncTimer = setTimeout(() => syncNow(), Math.max(0, last + SYNC_EVERY - Date.now()));
   }
 
+  /* Check for changes from other devices now, then every 20 seconds while the app is open. */
+  function startChecking() {
+    stopChecking();
+    if (!state.config || document.visibilityState === 'hidden') return;
+    const loop = state.checkLoop; // a newer start or a stop ends this loop
+    const tick = async () => {
+      if (loop !== state.checkLoop) return;
+      if (navigator.onLine && !state.syncing) await Sync.check();
+      if (loop === state.checkLoop) state.checkTimer = setTimeout(tick, CHECK_EVERY);
+    };
+    state.checkTimer = setTimeout(tick, 0);
+  }
+
+  function stopChecking() {
+    state.checkLoop++;
+    clearTimeout(state.checkTimer);
+    state.checkTimer = null;
+  }
+
   async function syncNow(options) {
     const manual = !!(options && options.manual);
     clearTimeout(state.syncTimer);
@@ -530,6 +554,7 @@
         reloadNotes();
         break;
       case 'notes-changed':
+      case 'pulled': // changes from another device were downloaded
         reloadNotes();
         break;
       case 'config-changed': // connected or disconnected in another tab
@@ -537,6 +562,8 @@
           state.config = cfg || null;
           state.syncError = null;
           reloadNotes();
+          scheduleSync();
+          startChecking();
         });
         break;
       case 'conflict':
@@ -766,6 +793,7 @@
       showToast(sameRepo ? 'Token updated.' : `Connected to ${cfg.owner}/${cfg.repo}.`);
       // Notes written before connecting have never been synced, so this sync uploads them.
       syncNow({ manual: true });
+      startChecking();
       return true;
     } catch (err) {
       showSetupError(describeError(err, 'setup'));
@@ -884,6 +912,7 @@
         await DB.kvDelete('lastSync');
       }
     });
+    stopChecking();
     state.config = null;
     state.syncError = null;
     state.syncing = false;
@@ -1105,10 +1134,12 @@
       // while it holds the sync lock, and save. Unsynced changes go with the next sync.
       clearTimeout(state.syncTimer);
       state.syncTimer = null;
+      stopChecking();
       Sync.cancel();
       flushSave();
     } else {
       scheduleSync(); // syncs straight away if the 5 minutes have passed while you were away
+      startChecking(); // and look for changes from your other devices right away
       if (state.reg) state.reg.update().catch(() => {});
     }
   });
@@ -1143,6 +1174,7 @@
       return;
     }
     scheduleSync();
+    startChecking();
   }
 
   init();
