@@ -29,8 +29,10 @@
           body ? { 'Content-Type': 'application/json' } : {}
         ),
         body: body ? JSON.stringify(body) : undefined,
+        signal: cfg.signal, // lets a sync be cancelled when the app goes into the background
       });
     } catch (err) {
+      if (err && err.name === 'AbortError') throw new GitHubError('Sync cancelled', 0, 'aborted');
       throw new GitHubError("Can't reach GitHub", 0, 'network');
     }
     if (res.ok) return res.status === 204 ? null : res.json();

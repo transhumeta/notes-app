@@ -222,13 +222,49 @@
     else els.noteMeta.textContent = 'Edited ' + relTime(note.updatedAt) + (isPending(note) ? ' · not synced yet' : '');
   }
 
+  /* ---------- storage that doesn't answer (fix for paused tabs) ----------
+     If a paused Notes tab elsewhere is holding the device storage, reads and saves here
+     wait. Instead of looking frozen, say what's happening. */
+  const DB_SLOW_MS = 3000;
+  let dbWaits = 0;
+  let dbNoticeShown = false;
+
+  function watchDb(promise) {
+    let slow = false;
+    const timer = setTimeout(() => {
+      slow = true;
+      dbWaits++;
+      renderStatus();
+      if (!dbNoticeShown) {
+        dbNoticeShown = true;
+        showToast('Notes is waiting for another Notes window or tab. If this doesn’t clear, close the other Notes tabs in your browser.', null, null, 10000);
+      }
+    }, DB_SLOW_MS);
+    const done = () => {
+      clearTimeout(timer);
+      if (!slow) return;
+      dbWaits--;
+      if (dbWaits === 0) {
+        dbNoticeShown = false;
+        hideToast();
+      }
+      renderStatus();
+    };
+    promise.then(done, done);
+    return promise;
+  }
+
   function renderStatus() {
     const pending = pendingCount();
     const err = state.syncError;
     let kind;
     let label;
     let title;
-    if (!state.config) {
+    if (dbWaits > 0) {
+      kind = 'pending';
+      label = 'Waiting…';
+      title = 'Another Notes window or tab is busy with this device’s storage. Close other Notes tabs if this doesn’t clear.';
+    } else if (!state.config) {
       kind = noteCount() ? 'local' : 'off';
       label = noteCount() ? 'Not backed up' : 'Set up sync';
       title = 'Your notes are saved only on this device. Click to back them up and sync them with GitHub.';
@@ -265,8 +301,8 @@
   /* ---------- notes ---------- */
 
   async function reloadNotes() {
-    state.notes = await DB.getAll();
-    state.lastSync = (await DB.kvGet('lastSync')) || 0;
+    state.notes = await watchDb(DB.getAll());
+    state.lastSync = (await watchDb(DB.kvGet('lastSync'))) || 0;
     const note = current();
     if (state.currentId && (!note || note.deleted)) {
       requestCloseEditor(); // deleted on another device
@@ -303,7 +339,7 @@
     const previous = state.currentId;
     const saved = flushSave();
     const note = { id: Sync.newId(), content: content || '', updatedAt: Date.now(), sha: null, dirty: true, deleted: false };
-    const stored = DB.put(note); // queued before any save of this note, so it always lands first
+    const stored = watchDb(DB.put(note)); // queued before any save of this note, so it always lands first
     state.notes.push(note);
     if (state.query) {
       state.query = '';
@@ -422,9 +458,9 @@
     const task = (async () => {
       if (!id) return;
       try {
-        const saved = await DB.update(id, (cur) => (cur && !cur.deleted && cur.content !== content
+        const saved = await watchDb(DB.update(id, (cur) => (cur && !cur.deleted && cur.content !== content
           ? { ...cur, content, updatedAt: Date.now(), dirty: true }
-          : undefined));
+          : undefined)));
         if (!saved) return;
         const i = state.notes.findIndex((n) => n.id === id);
         if (i >= 0) state.notes[i] = saved;
@@ -454,6 +490,12 @@
     state.syncTimer = null;
     await flushSave();
     if (!state.config) return;
+    // Never start a sync from a page in the background: Chrome on Android may pause the
+    // page halfway through. Android's background sync (in the service worker) sends it instead.
+    if (document.visibilityState === 'hidden') {
+      if (pendingCount()) requestBackgroundSync();
+      return;
+    }
     if (!navigator.onLine) {
       renderStatus();
       requestBackgroundSync();
@@ -463,8 +505,8 @@
     try {
       await Sync.run();
     } catch (err) {
-      if (err.kind === 'network') requestBackgroundSync();
-      if (manual) showToast(describeError(err));
+      if (err.kind === 'network' || err.kind === 'aborted') requestBackgroundSync();
+      if (manual && err.kind !== 'aborted') showToast(describeError(err));
     }
   }
 
@@ -491,7 +533,8 @@
         break;
       case 'sync-error':
         state.syncing = false;
-        state.syncError = { message: msg.message, kind: msg.kind };
+        // A sync cancelled because its page went into the background isn't an error.
+        if (msg.kind !== 'aborted') state.syncError = { message: msg.message, kind: msg.kind };
         reloadNotes();
         break;
       case 'notes-changed':
@@ -1066,18 +1109,21 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       hideQr(); // never leave the setup code on screen in the background
-      // Leaving the app: save now, and make sure unsynced changes get sent.
+      // Leaving the app: stop any running sync now, before Chrome can pause this page
+      // while it holds the sync lock. Save, then let Android's background sync send the
+      // changes (it keeps working after the page is paused or closed).
+      Sync.cancel();
       flushSave().then(() => {
-        if (state.config && pendingCount()) {
-          requestBackgroundSync();
-          if (navigator.onLine) syncNow();
-        }
+        if (state.config && pendingCount()) requestBackgroundSync();
       });
     } else {
       if (state.config) syncNow();
       if (state.reg) state.reg.update().catch(() => {});
     }
   });
+
+  // Chrome's last warning before it pauses the page: make sure no sync is left holding the lock.
+  document.addEventListener('freeze', () => Sync.cancel());
 
   window.addEventListener('online', () => {
     renderStatus();
@@ -1098,9 +1144,9 @@
     const link = takeConnectLink(); // first, so the token leaves the address bar immediately
     registerServiceWorker();
     const shared = takeSharedText();
-    state.config = (await DB.kvGet('config')) || null;
-    state.nudgeDismissedAt = (await DB.kvGet('nudgeDismissedAt')) || 0;
-    showMain();
+    showMain(); // show the app straight away, even if storage is slow to answer
+    state.config = (await watchDb(DB.kvGet('config'))) || null;
+    state.nudgeDismissedAt = (await watchDb(DB.kvGet('nudgeDismissedAt'))) || 0;
     await reloadNotes();
     if (shared) await createNote(shared);
     if (link) {

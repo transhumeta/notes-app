@@ -219,7 +219,7 @@ button:disabled { cursor: default; }
   justify-content: center;
   gap: 8px;
   height: 44px;
-  margin: 8px 12px calc(12px + var(--safe-bottom));
+  margin: auto 12px calc(12px + var(--safe-bottom));
   border: 0;
   border-radius: 11px;
   background: var(--accent);

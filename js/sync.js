@@ -71,17 +71,46 @@
   }
 
   /* ---------- one sync at a time, across the page, other tabs and the service worker ---------- */
+  /* If the lock isn't free after this long, take it over. On Android, Chrome can pause a
+     background tab while it holds the lock, and a paused tab never releases it. Taking it
+     over is safe: GitHub rejects any save based on an out-of-date version, so two syncs
+     can't overwrite each other. */
+  const LOCK_WAIT = 10000;
+
   let fallbackChain = Promise.resolve();
-  function withLock(fn) {
+  async function withLock(fn) {
     const nav = root.navigator;
-    if (nav && nav.locks && nav.locks.request) return nav.locks.request(LOCK, fn);
-    const next = fallbackChain.then(fn, fn);
-    fallbackChain = next.catch(() => {});
-    return next;
+    if (!(nav && nav.locks && nav.locks.request)) {
+      const next = fallbackChain.then(fn, fn);
+      fallbackChain = next.catch(() => {});
+      return next;
+    }
+    const waiting = new AbortController();
+    const timer = setTimeout(() => waiting.abort(), LOCK_WAIT);
+    try {
+      return await nav.locks.request(LOCK, { signal: waiting.signal }, (lock) => {
+        clearTimeout(timer);
+        return fn(lock);
+      });
+    } catch (err) {
+      if (!waiting.signal.aborted) throw err; // a real error from fn, not a timeout
+      console.warn('Notes: the sync lock was held for over ' + LOCK_WAIT / 1000 + 's (probably by a paused tab). Taking it over.');
+      return nav.locks.request(LOCK, { steal: true }, fn);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   let running = null;
   let again = false;
+  let current = null; // AbortController of the sync running in this page
+
+  /* Cancel this page's running sync, for example because the app is going into the
+     background. Changes not yet sent stay marked as unsynced and go with the next sync. */
+  function cancel() {
+    again = false;
+    if (current) current.abort();
+  }
 
   /* Sync now. If a sync is already running, run one more pass after it. */
   function run() {
@@ -105,8 +134,10 @@
   async function syncOnce() {
     const cfg = await DB.kvGet('config');
     if (!cfg) return;
+    const controller = new AbortController();
+    current = controller;
     emit('sync-start');
-    const ctx = { cfg, tree: null, pushAgain: false };
+    const ctx = { cfg: { ...cfg, signal: controller.signal }, tree: null, pushAgain: false };
     try {
       await push(ctx);
       await pull(ctx);
@@ -119,6 +150,8 @@
     } catch (err) {
       emit('sync-error', { message: err.message, kind: err.kind || 'unknown' });
       throw err;
+    } finally {
+      if (current === controller) current = null;
     }
   }
 
@@ -243,5 +276,5 @@
   /* Run fn while no sync can start (used when connecting or disconnecting). */
   const exclusive = (fn) => withLock(fn);
 
-  root.NotesSync = { run, exclusive, on, broadcast, titleOf, newId };
+  root.NotesSync = { run, cancel, exclusive, on, broadcast, titleOf, newId };
 })(self);
