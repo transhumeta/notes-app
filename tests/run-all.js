@@ -19,6 +19,7 @@ function appCopy() {
 }
 
 const suites = [
+  ['merge', 'merge.test.js', []],
   ['app', 'app.test.js', [APP, SHOTS]],
   ['timing', 'timing.test.js', [APP]],
   ['two devices', 'two-devices.test.js', [APP, SHOTS]],

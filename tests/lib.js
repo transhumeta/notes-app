@@ -49,20 +49,28 @@ class FakeGitHub {
     this.files = new Map([['README.md', '# notes\n']]);
     this.blobs = new Map();
     this.trees = new Map();
-    this.commits = [];
+    this.commits = [];   // commit messages, oldest first
+    this.log = [];       // full commits, newest first: { sha, message, date, parent, files, tree }
     this.requests = [];
     for (const c of this.files.values()) this.blobs.set(gitSha(c), c);
     this.snapshot();
   }
-  snapshot() {
+  // Record the current files as a new commit. Returns the tree sha.
+  snapshot(message = 'Initial commit', files = []) {
     const sha = crypto.randomBytes(20).toString('hex');
     this.trees.set(sha, new Map(this.files));
+    const parent = this.head || null;
     this.head = 'c' + sha.slice(1); // latest "commit" changes with every change to the repo
+    this.clock = (this.clock || Date.parse('2026-11-01T09:00:00Z')) + 60000; // a minute apart
+    this.log.unshift({ sha: this.head, message, date: new Date(this.clock).toISOString(), parent, files, tree: this.trees.get(sha) });
     return sha;
   }
   // Simulate another device writing to the repo.
-  set(path, content) { this.files.set(path, content); this.blobs.set(gitSha(content), content); this.snapshot(); }
-  del(path) { this.files.delete(path); this.snapshot(); }
+  set(path, content, message = 'Update note (another device)') {
+    const status = this.files.has(path) ? 'modified' : 'added';
+    this.files.set(path, content); this.blobs.set(gitSha(content), content); this.snapshot(message, [{ filename: path, status }]);
+  }
+  del(path, message = 'Delete note: (another device)') { this.files.delete(path); this.snapshot(message, [{ filename: path, status: 'removed' }]); }
   notes() { return [...this.files].filter(([p]) => p.startsWith('notes/')); }
 
   async handle(route) {
@@ -87,6 +95,17 @@ class FakeGitHub {
 
     if (method === 'GET' && rest === '') {
       return json(200, { name: this.repo, owner: { login: this.owner }, private: this.private, default_branch: 'main' });
+    }
+    if (method === 'GET' && rest === '/commits') {
+      const p = url.searchParams.get('path') || '';
+      const per = Number(url.searchParams.get('per_page') || 30);
+      const hits = this.log.filter((c) => !p || c.files.some((f) => f.filename === p || f.filename.startsWith(p + '/')));
+      return json(200, hits.slice(0, per).map((c) => ({ sha: c.sha, commit: { message: c.message, committer: { date: c.date }, author: { date: c.date } } })));
+    }
+    if (method === 'GET' && (mm = rest.match(/^\/commits\/([0-9a-f]+)$/))) {
+      const c = this.log.find((x) => x.sha === mm[1]);
+      if (!c) return json(404, { message: 'Not Found' });
+      return json(200, { sha: c.sha, parents: c.parent ? [{ sha: c.parent }] : [], files: c.files });
     }
     if (method === 'GET' && rest === '/git/ref/heads/main') {
       return json(200, { ref: 'refs/heads/main', object: { type: 'commit', sha: this.head } });
@@ -113,8 +132,10 @@ class FakeGitHub {
       const p = decodeURIComponent(mm[1]);
       const cur = this.files.get(p);
       if (method === 'GET') {
-        if (cur == null) return json(404, { message: 'Not Found' });
-        return json(200, { path: p, sha: gitSha(cur), encoding: 'base64', content: b64(cur) });
+        const ref = url.searchParams.get('ref') || 'main';
+        const at = ref === 'main' ? cur : (this.log.find((c) => c.sha === ref) || { tree: new Map() }).tree.get(p);
+        if (at == null) return json(404, { message: 'Not Found' });
+        return json(200, { path: p, sha: gitSha(at), encoding: 'base64', content: b64(at) });
       }
       const body = JSON.parse(req.postData() || '{}');
       if (method === 'PUT') {
@@ -124,7 +145,7 @@ class FakeGitHub {
         const content = Buffer.from(body.content, 'base64').toString('utf8');
         this.files.set(p, content);
         this.blobs.set(gitSha(content), content);
-        const tree = this.snapshot();
+        const tree = this.snapshot(body.message, [{ filename: p, status: cur == null ? 'added' : 'modified' }]);
         this.commits.push(body.message);
         return json(cur == null ? 201 : 200, { content: { path: p, sha: gitSha(content) }, commit: { sha: crypto.randomBytes(20).toString('hex'), tree: { sha: tree } } });
       }
@@ -132,7 +153,7 @@ class FakeGitHub {
         if (cur == null) return json(404, { message: 'Not Found' });
         if (body.sha !== gitSha(cur)) return json(409, { message: `${p} does not match ${body.sha}` });
         this.files.delete(p);
-        const tree = this.snapshot();
+        const tree = this.snapshot(body.message, [{ filename: p, status: 'removed' }]);
         this.commits.push(body.message);
         return json(200, { content: null, commit: { sha: crypto.randomBytes(20).toString('hex'), tree: { sha: tree } } });
       }

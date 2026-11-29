@@ -65,6 +65,34 @@
     toast: byId('toast'),
     toastMsg: byId('toast-msg'),
     toastAction: byId('toast-action'),
+    sortSelect: byId('sort-select'),
+    tagBar: byId('tag-bar'),
+    tokenWarning: byId('token-warning'),
+    tokenWarningText: byId('token-warning-text'),
+    tokenWarningBtn: byId('token-warning-btn'),
+    pinBtn: byId('pin-btn'),
+    previewBtn: byId('preview-btn'),
+    historyBtn: byId('history-btn'),
+    preview: byId('preview'),
+    historyPanel: byId('history-panel'),
+    historyClose: byId('history-close'),
+    historyStatus: byId('history-status'),
+    historyList: byId('history-list'),
+    historyView: byId('history-view'),
+    historyViewTitle: byId('history-view-title'),
+    historyRestore: byId('history-restore'),
+    historyContent: byId('history-content'),
+    standbyBanner: byId('standby-banner'),
+    standbyBtn: byId('standby-btn'),
+    connectedExtras: byId('connected-extras'),
+    tokenExpiryText: byId('token-expiry-text'),
+    tokenExpiryChange: byId('token-expiry-change'),
+    tokenExpiryField: byId('token-expiry-field'),
+    tokenExpiryInput: byId('token-expiry-input'),
+    deletedBtn: byId('deleted-btn'),
+    deletedPanel: byId('deleted-panel'),
+    deletedStatus: byId('deleted-status'),
+    deletedList: byId('deleted-list'),
   };
 
   const state = {
@@ -89,7 +117,20 @@
     busy: false,
     nudgeDismissedAt: 0,
     persistAsked: false,
+    // Preferences kept on this device
+    sort: 'edited',        // 'edited' | 'created' | 'title'
+    pinned: new Set(),     // ids of pinned notes
+    preview: false,        // show notes formatted instead of the editor
+    tagFilter: null,       // show only notes with this #tag
+    // Several windows/tabs: only the one you last used syncs
+    pageId: Sync.newId(),
+    standby: false,
+    history: null,         // { id, versions: [{ sha, message, date }], selected }
   };
+
+  const DAY = 24 * 60 * 60 * 1000;
+  const TOKEN_DAYS = 366;          // what the "Create a token" link pre-fills on GitHub
+  const TOKEN_WARN = 14 * DAY;     // warn this long before the token expires
 
   const NUDGE_SNOOZE = 7 * 24 * 60 * 60 * 1000; // "Not now" hides the backup prompt for a week
 
@@ -127,7 +168,13 @@
       .map((line) => line.trim())
       .filter(Boolean)
       .slice(1)
-      .map((line) => line.replace(/^(#{1,6}|[-*+>]|\d+\.)\s+/, ''))
+      .filter((line) => !/^```/.test(line) && !/^([-*_])(\s*\1){2,}$/.test(line))
+      .map((line) => line
+        .replace(/^(#{1,6}|[-*+>]|\d+[.)])\s+/, '')
+        .replace(/^\[([ xX])\]\s+/, (m, c) => (c === ' ' ? '☐ ' : '☑ '))
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/(\*\*|__|~~|`)(.+?)\1/g, '$2')
+        .replace(/(^|\s)[*_]([^*_\s][^*_]*)[*_](?=\s|$|[.,;:!?])/g, '$1$2'))
       .join(' ')
       .slice(0, 160);
   }
@@ -174,6 +221,45 @@
     renderEditor();
     renderStatus();
     renderNudge();
+    renderTokenWarning();
+  }
+
+  /* ---------- token expiry ----------
+     GitHub doesn't let web pages read a token's expiry date, so the app remembers when the
+     token was added and assumes the one-year expiry the "Create a token" link pre-fills.
+     You can correct the date in Settings. */
+  const fmtDate = (ts) => new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+
+  function tokenExpiry() {
+    const c = state.config;
+    return c && c.tokenExpires ? c.tokenExpires : null;
+  }
+
+  function renderTokenWarning() {
+    const exp = tokenExpiry();
+    const hasError = state.syncError && state.syncError.kind === 'auth';
+    const show = !!exp && !hasError && exp - Date.now() < TOKEN_WARN;
+    els.tokenWarning.hidden = !show;
+    if (!show) return;
+    const days = Math.ceil((exp - Date.now()) / DAY);
+    els.tokenWarningText.replaceChildren(
+      el('strong', null, days > 0 ? `Your GitHub token expires in ${days} day${days === 1 ? '' : 's'}` : 'Your GitHub token may have expired'),
+      ` (${fmtDate(exp)}). Create a new one so syncing doesn't stop.`
+    );
+  }
+
+  function renderTokenExpiry() {
+    const exp = tokenExpiry();
+    els.tokenExpiryText.textContent = exp
+      ? `Your token expires around ${fmtDate(exp)}.`
+      : 'The token’s expiry date isn’t known.';
+  }
+
+  async function setTokenExpiry(ts) {
+    const cfg = { ...state.config, tokenExpires: ts };
+    await DB.kvSet('config', cfg);
+    state.config = cfg;
+    Sync.broadcast('config-changed');
   }
 
   function renderNudge() {
@@ -181,19 +267,54 @@
     els.nudge.hidden = !!state.config || snoozed || noteCount() === 0;
   }
 
+  const createdAt = (n) => {
+    const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(n.id);
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : n.updatedAt;
+  };
+  const SORTS = {
+    edited: (a, b) => b.updatedAt - a.updatedAt,
+    created: (a, b) => createdAt(b) - createdAt(a) || b.updatedAt - a.updatedAt,
+    title: (a, b) => Sync.titleOf(a.content).localeCompare(Sync.titleOf(b.content), undefined, { sensitivity: 'base', numeric: true }),
+  };
+
   function visibleNotes() {
     const q = state.query.trim().toLowerCase();
+    const tag = state.tagFilter;
+    const sort = SORTS[state.sort] || SORTS.edited;
     return state.notes
       .filter((n) => !n.deleted && (n.content.trim() || n.id === state.currentId))
       .filter((n) => !q || n.content.toLowerCase().includes(q))
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+      .filter((n) => !tag || n.id === state.currentId || self.Markdown.tagsOf(n.content).includes(tag))
+      .sort((a, b) => (state.pinned.has(b.id) - state.pinned.has(a.id)) || sort(a, b));
   }
 
   function renderList() {
+    renderTags();
     const notes = visibleNotes();
     els.list.replaceChildren(...notes.map(noteItem));
     els.emptyList.hidden = notes.length > 0;
-    els.emptyList.textContent = state.query.trim() ? 'No notes match your search.' : 'No notes yet.';
+    els.emptyList.textContent = state.query.trim()
+      ? 'No notes match your search.'
+      : state.tagFilter ? 'No notes with this tag.' : 'No notes yet.';
+  }
+
+  /* #tags used in your notes, as filter buttons above the list. */
+  function renderTags() {
+    const counts = new Map();
+    for (const n of state.notes) {
+      if (n.deleted) continue;
+      for (const t of self.Markdown.tagsOf(n.content)) counts.set(t, (counts.get(t) || 0) + 1);
+    }
+    if (state.tagFilter && !counts.has(state.tagFilter)) state.tagFilter = null;
+    const tags = [...counts.keys()].sort();
+    els.tagBar.hidden = tags.length === 0;
+    els.tagBar.replaceChildren(...tags.map((t) => {
+      const chip = el('button', 'tag-chip', '#' + t);
+      chip.type = 'button';
+      chip.dataset.tag = t;
+      chip.setAttribute('aria-pressed', String(state.tagFilter === t));
+      return chip;
+    }));
   }
 
   function noteItem(note) {
@@ -208,8 +329,22 @@
       dot.title = 'Not synced yet';
       when.append(dot, el('span', 'sr-only', ', not synced yet'));
     }
+    const title = el('span', 'note-title');
+    if (state.pinned.has(note.id)) {
+      const NS = 'http://www.w3.org/2000/svg';
+      const pin = document.createElementNS(NS, 'svg');
+      pin.setAttribute('viewBox', '0 0 24 24');
+      pin.setAttribute('class', 'pin-mark');
+      pin.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('fill', 'currentColor');
+      path.setAttribute('d', 'M16 3a1 1 0 0 1 0 2 1 1 0 0 0-1 1v4.76a2 2 0 0 0 1.11 1.79l1.78.9A2 2 0 0 1 19 15.24V16a1 1 0 0 1-1 1h-5v4a1 1 0 0 1-2 0v-4H6a1 1 0 0 1-1-1v-.76a2 2 0 0 1 1.11-1.79l1.78-.9A2 2 0 0 0 9 10.76V6a1 1 0 0 0-1-1 1 1 0 0 1 0-2z');
+      pin.append(path);
+      title.append(pin, el('span', 'sr-only', 'Pinned: '));
+    }
+    title.append(Sync.titleOf(note.content));
     btn.append(
-      el('span', 'note-title', Sync.titleOf(note.content)),
+      title,
       el('span', 'note-snippet', snippetOf(note.content) || ' '),
       when
     );
@@ -221,12 +356,58 @@
   function renderEditor() {
     const note = current();
     els.main.classList.toggle('show-editor', !!note);
-    els.editor.hidden = !note;
+    const previewing = !!note && state.preview;
+    els.editor.hidden = !note || previewing;
+    els.preview.hidden = !previewing;
+    if (previewing) renderPreview(note);
     els.noNote.hidden = !!note;
-    els.deleteBtn.disabled = !note;
+    for (const b of [els.deleteBtn, els.pinBtn, els.previewBtn]) b.disabled = !note;
+    els.historyBtn.disabled = !note || !state.config;
+    els.pinBtn.setAttribute('aria-pressed', String(!!note && state.pinned.has(note.id)));
+    els.pinBtn.setAttribute('aria-label', note && state.pinned.has(note.id) ? 'Unpin note' : 'Pin note');
+    els.previewBtn.setAttribute('aria-pressed', String(state.preview));
     if (!note) els.noteMeta.textContent = '';
     else if (!note.sha && !note.content.trim()) els.noteMeta.textContent = 'New note';
     else els.noteMeta.textContent = 'Edited ' + relTime(note.updatedAt) + (isPending(note) ? ' · not synced yet' : '');
+  }
+
+  /* ---------- Markdown preview ---------- */
+  let previewOf = null; // the text currently shown in the preview
+  function renderPreview(note) {
+    const text = els.editor.value;
+    if (previewOf === text && els.preview.childNodes.length) return;
+    previewOf = text;
+    if (text.trim()) els.preview.replaceChildren(self.Markdown.render(text));
+    else els.preview.replaceChildren(el('p', 'empty-preview', 'Nothing to preview yet.'));
+  }
+
+  async function setPreview(on) {
+    if (on) await flushSave();
+    state.preview = on;
+    Prefs.set('preview', on);
+    previewOf = null;
+    renderEditor();
+    if (!on && current()) els.editor.focus();
+  }
+
+  /* Ticking a checkbox in the preview ticks it in the note. */
+  function onPreviewClick(e) {
+    const box = e.target.closest('input[type="checkbox"][data-line]');
+    if (!box) return;
+    els.editor.value = self.Markdown.toggleTask(els.editor.value, Number(box.dataset.line), box.checked);
+    previewOf = els.editor.value; // the checkbox already shows the new state
+    saveNow();
+  }
+
+  /* ---------- pin (kept on this device) ---------- */
+  function togglePin() {
+    const id = state.currentId;
+    if (!id) return;
+    if (state.pinned.has(id)) state.pinned.delete(id);
+    else state.pinned.add(id);
+    Prefs.set('pinned', [...state.pinned]);
+    renderList();
+    renderEditor();
   }
 
   /* ---------- storage that doesn't answer (fix for paused tabs) ----------
@@ -330,6 +511,8 @@
   async function openNote(id) {
     if (id === state.currentId) return;
     const previous = state.currentId;
+    state.history = null;
+    els.historyPanel.hidden = true;
     const saved = flushSave();
     state.currentId = id;
     const note = current();
@@ -345,6 +528,8 @@
 
   async function createNote(content) {
     const previous = state.currentId;
+    state.history = null;
+    els.historyPanel.hidden = true;
     const saved = flushSave();
     const note = { id: Sync.newId(), content: content || '', updatedAt: Date.now(), sha: null, dirty: true, deleted: false };
     const stored = watchDb(DB.put(note)); // queued before any save of this note, so it always lands first
@@ -426,6 +611,8 @@
 
   async function closeEditor() {
     const previous = state.currentId;
+    state.history = null;
+    els.historyPanel.hidden = true;
     const saved = flushSave();
     state.currentId = null;
     render();
@@ -450,7 +637,57 @@
 
   /* ---------- saving on the device, then syncing to GitHub ---------- */
 
+  /* ---------- draft backup ----------
+     Saving to the device's database takes a moment, and closing or reloading the app
+     cuts off a save that's still running. So every change is also copied straight away
+     (synchronously) to localStorage, and if the app starts and finds a draft that never
+     made it into the database, it puts it back. */
+  const DRAFT_KEY = 'notes-draft';
+
+  function keepDraft() {
+    if (!state.currentId) return;
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ id: state.currentId, content: els.editor.value, at: Date.now() }));
+    } catch (_) { /* storage full or blocked: the normal save still runs */ }
+  }
+
+  function clearDraft(id, content) {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+      if (d && d.id === id && d.content === content) localStorage.removeItem(DRAFT_KEY);
+    } catch (_) { /* ignore */ }
+  }
+
+  async function recoverDraft() {
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch (_) { /* ignore */ }
+    if (!d || typeof d.id !== 'string' || typeof d.content !== 'string') return;
+    await DB.update(d.id, (cur) => {
+      if (!cur) return d.content.trim() ? { id: d.id, content: d.content, updatedAt: d.at, sha: null, dirty: true, deleted: false } : undefined;
+      if (cur.deleted || cur.content === d.content || cur.updatedAt > d.at) return undefined; // nothing lost, or edited since
+      return { ...cur, content: d.content, updatedAt: d.at, dirty: true };
+    });
+    try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* ignore */ }
+  }
+
+  /* Small preferences kept on this device. localStorage writes are instant, so they
+     can't be lost by closing the app straight after a change. */
+  const Prefs = {
+    get(key, fallback) {
+      try {
+        const v = localStorage.getItem('notes-pref-' + key);
+        return v == null ? fallback : JSON.parse(v);
+      } catch (_) {
+        return fallback;
+      }
+    },
+    set(key, value) {
+      try { localStorage.setItem('notes-pref-' + key, JSON.stringify(value)); } catch (_) { /* ignore */ }
+    },
+  };
+
   function onInput() {
+    keepDraft();
     clearTimeout(state.saveTimer);
     state.saveTimer = setTimeout(() => {
       state.saveTimer = null;
@@ -476,6 +713,7 @@
         const saved = await watchDb(DB.update(id, (cur) => (cur && !cur.deleted && cur.content !== content
           ? { ...cur, content, updatedAt: Date.now(), dirty: true }
           : undefined)));
+        clearDraft(id, content); // safely in the database now
         if (!saved) return;
         const i = state.notes.findIndex((n) => n.id === id);
         if (i >= 0) state.notes[i] = saved;
@@ -499,7 +737,7 @@
   function scheduleSync() {
     clearTimeout(state.syncTimer);
     state.syncTimer = null;
-    if (!state.config || document.visibilityState === 'hidden') return;
+    if (!state.config || state.standby || document.visibilityState === 'hidden') return;
     const last = Math.max(state.lastSync, state.lastAttempt);
     state.syncTimer = setTimeout(() => syncNow(), Math.max(0, last + SYNC_EVERY - Date.now()));
   }
@@ -507,7 +745,7 @@
   /* Check for changes from other devices now, then every 10 seconds while the app is open. */
   function startChecking() {
     stopChecking();
-    if (!state.config || document.visibilityState === 'hidden') return;
+    if (!state.config || state.standby || document.visibilityState === 'hidden') return;
     const loop = state.checkLoop; // a newer start or a stop ends this loop
     const tick = async () => {
       if (loop !== state.checkLoop) return;
@@ -532,6 +770,10 @@
     // Never sync from a page in the background: Chrome on Android may pause the page
     // halfway through. The next sync happens once the app is open again.
     if (document.visibilityState === 'hidden') return;
+    if (state.standby) {
+      if (!manual) return;
+      becomeActive();
+    }
     state.lastAttempt = Date.now();
     try {
       if (!navigator.onLine) {
@@ -576,6 +818,12 @@
           scheduleSync();
           startChecking();
         });
+        break;
+      case 'active': // another window or tab was just used
+        if (msg.id !== state.pageId) enterStandby();
+        break;
+      case 'merged':
+        showToast(`“${msg.title}” was also changed on another device. The changes were combined.`, null, null, 6000);
         break;
       case 'conflict':
         showToast(`“${msg.title}” was also changed on another device, so both versions were kept.`, null, null, 8000);
@@ -648,6 +896,10 @@
     resetTokenForm();
     els.setupCancel.textContent = connected ? 'Cancel' : 'Not now';
     els.disconnectActions.hidden = !connected;
+    els.connectedExtras.hidden = !connected;
+    els.deletedPanel.hidden = true;
+    els.tokenExpiryField.hidden = true;
+    if (connected) renderTokenExpiry();
     els.deviceText.hidden = connected;
     if (!connected) {
       const n = noteCount();
@@ -763,7 +1015,7 @@
   }
 
   /* Connect this device to owner/repo with the given token. Returns true on success. */
-  async function connectRepo(owner, repoName, token) {
+  async function connectRepo(owner, repoName, token, dates) {
     hideSetupError();
     const prev = state.config;
     const sameRepo = !!prev && prev.owner.toLowerCase() === owner.toLowerCase() && prev.repo.toLowerCase() === repoName.toLowerCase();
@@ -780,6 +1032,18 @@
         return false;
       }
       const cfg = { owner: repo.owner.login, repo: repo.name, branch: repo.default_branch || 'main', token };
+      // When the token expires (see renderTokenWarning): kept if it's the same token,
+      // copied from the other device for a QR setup, otherwise one year from now.
+      if (prev && prev.token === token && prev.tokenExpires) {
+        cfg.tokenAddedAt = prev.tokenAddedAt;
+        cfg.tokenExpires = prev.tokenExpires;
+      } else if (dates && dates.expires) {
+        cfg.tokenAddedAt = dates.added || Date.now();
+        cfg.tokenExpires = dates.expires;
+      } else {
+        cfg.tokenAddedAt = Date.now();
+        cfg.tokenExpires = Date.now() + TOKEN_DAYS * DAY;
+      }
       const target = (cfg.owner + '/' + cfg.repo).toLowerCase();
       await Sync.exclusive(async () => {
         if (prev && !sameRepo) {
@@ -821,7 +1085,8 @@
      bar (and history) as soon as it opens. */
   function connectLink() {
     const c = state.config;
-    return `${location.origin}${location.pathname}#connect=${encodeURIComponent(c.owner + '/' + c.repo)}&t=${encodeURIComponent(c.token)}`;
+    const dates = c.tokenExpires ? `&a=${c.tokenAddedAt || ''}&x=${c.tokenExpires}` : '';
+    return `${location.origin}${location.pathname}#connect=${encodeURIComponent(c.owner + '/' + c.repo)}&t=${encodeURIComponent(c.token)}${dates}`;
   }
 
   function takeConnectLink() {
@@ -830,7 +1095,8 @@
     history.replaceState(null, '', location.pathname + location.search);
     const repo = parseRepo(params.get('connect') || '');
     const token = (params.get('t') || '').trim();
-    return repo && token ? { owner: repo.owner, repo: repo.repo, token } : null;
+    const num = (k) => (/^\d+$/.test(params.get(k) || '') ? Number(params.get(k)) : null);
+    return repo && token ? { owner: repo.owner, repo: repo.repo, token, dates: { added: num('a'), expires: num('x') } } : null;
   }
 
   function loadQrLibrary() {
@@ -928,7 +1194,11 @@
     state.syncError = null;
     state.syncing = false;
     state.lastSync = 0;
-    if (removeNotes) state.nudgeDismissedAt = 0;
+    if (removeNotes) {
+      try { localStorage.removeItem(DRAFT_KEY); } catch (_) { /* ignore */ }
+      state.nudgeDismissedAt = 0;
+      Prefs.set('nudgeDismissedAt', 0);
+    }
     els.setupRepo.value = '';
     Sync.broadcast('config-changed');
     showMain();
@@ -978,6 +1248,192 @@
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     showToast(`Downloaded ${files.length} note${files.length === 1 ? '' : 's'}.`);
+  }
+
+  /* ---------- version history of a note (from GitHub's commits) ---------- */
+
+  const pathOfNote = (id) => 'notes/' + id + '.md';
+  const fmtWhen = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  async function openHistory() {
+    const note = current();
+    if (!note || !state.config) return;
+    await flushSave();
+    state.history = { id: note.id, versions: [], selected: null };
+    els.historyList.replaceChildren();
+    els.historyView.hidden = true;
+    els.historyPanel.hidden = false;
+    els.historyStatus.textContent = note.sha ? 'Loading versions…' : 'This note hasn’t been synced yet, so it has no history on GitHub.';
+    els.historyClose.focus();
+    if (!note.sha) return;
+    try {
+      const versions = await GH.listCommits(state.config, pathOfNote(note.id), 30);
+      if (!state.history || state.history.id !== note.id) return;
+      state.history.versions = versions;
+      els.historyStatus.textContent = versions.length ? `${versions.length} saved version${versions.length === 1 ? '' : 's'}, newest first. Choose one to see it.` : 'No earlier versions.';
+      els.historyList.replaceChildren(...versions.map((v, i) => {
+        const btn = el('button');
+        btn.type = 'button';
+        btn.dataset.sha = v.sha;
+        btn.append(el('span', 'h-date', fmtWhen(v.date) + (i === 0 ? ' · latest' : '')), el('span', 'h-msg', v.message));
+        const li = el('li');
+        li.append(btn);
+        return li;
+      }));
+    } catch (err) {
+      els.historyStatus.textContent = "Couldn't load the history: " + describeError(err);
+    }
+  }
+
+  async function showVersion(sha) {
+    const h = state.history;
+    if (!h) return;
+    for (const b of els.historyList.querySelectorAll('button')) b.setAttribute('aria-current', String(b.dataset.sha === sha));
+    els.historyView.hidden = false;
+    els.historyViewTitle.textContent = 'Loading…';
+    els.historyContent.replaceChildren();
+    els.historyRestore.disabled = true;
+    try {
+      const file = await GH.getFile(state.config, pathOfNote(h.id), sha);
+      if (state.history !== h) return;
+      const v = h.versions.find((x) => x.sha === sha);
+      h.selected = { sha, content: file ? file.content : '', date: v ? v.date : null };
+      els.historyViewTitle.textContent = v ? 'Version from ' + fmtWhen(v.date) : 'Version';
+      els.historyContent.replaceChildren(self.Markdown.render(h.selected.content));
+      els.historyRestore.disabled = !file || file.content === els.editor.value;
+      els.historyRestore.textContent = file && file.content === els.editor.value ? 'This is the current version' : 'Restore this version';
+    } catch (err) {
+      els.historyViewTitle.textContent = "Couldn't load this version: " + describeError(err);
+    }
+  }
+
+  function closeHistory() {
+    state.history = null;
+    els.historyPanel.hidden = true;
+    els.historyBtn.focus();
+  }
+
+  /* Restoring puts the old text back as a new edit, so it's sent like any change
+     (and the version you replaced stays in the history). */
+  async function restoreVersion() {
+    const h = state.history;
+    if (!h || !h.selected || h.id !== state.currentId) return;
+    els.editor.value = h.selected.content;
+    previewOf = null;
+    await saveNow();
+    closeHistory();
+    showToast('Restored the version from ' + fmtWhen(h.selected.date) + '.');
+    syncNow();
+  }
+
+  /* ---------- restore deleted notes ---------- */
+
+  async function showDeleted() {
+    els.deletedPanel.hidden = false;
+    els.deletedList.replaceChildren();
+    els.deletedStatus.textContent = 'Looking for deleted notes…';
+    try {
+      const commits = (await GH.listCommits(state.config, 'notes', 100)).filter((c) => c.message.startsWith('Delete note: '));
+      const live = new Set(state.notes.filter((n) => !n.deleted).map((n) => n.id));
+      const seen = new Set();
+      const items = [];
+      for (const c of commits) {
+        const title = c.message.slice('Delete note: '.length);
+        const key = title + '|' + c.date;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push({ ...c, title });
+      }
+      els.deletedStatus.textContent = items.length ? 'Deleted notes, newest first:' : 'No deleted notes found.';
+      els.deletedList.replaceChildren(...items.slice(0, 30).map((item) => {
+        const li = el('li');
+        const text = el('span', 'd-text');
+        text.append(el('span', 'd-title', item.title), el('span', 'd-date', 'Deleted ' + fmtWhen(item.date)));
+        const btn = el('button', 'btn small', 'Restore');
+        btn.type = 'button';
+        btn.addEventListener('click', () => restoreDeleted(item, btn, live));
+        li.append(text, btn);
+        return li;
+      }));
+    } catch (err) {
+      els.deletedStatus.textContent = "Couldn't load deleted notes: " + describeError(err);
+    }
+  }
+
+  async function restoreDeleted(item, btn, live) {
+    btn.disabled = true;
+    btn.textContent = 'Restoring…';
+    try {
+      const commit = await GH.getCommit(state.config, item.sha);
+      const removed = commit.files.find((f) => f.status === 'removed' && /^notes\/[^/]+\.md$/.test(f.filename));
+      if (!removed || !commit.parent) throw new Error('the deleted file was not found');
+      const file = await GH.getFile(state.config, removed.filename, commit.parent);
+      if (!file) throw new Error('the old version was not found');
+      const id = removed.filename.slice('notes/'.length, -'.md'.length);
+      if (live.has(id)) {
+        btn.textContent = 'Already restored';
+        return;
+      }
+      await DB.update(id, (cur) => ({ ...(cur || {}), id, content: file.content, updatedAt: Date.now(), sha: null, dirty: true, deleted: false }));
+      live.add(id);
+      btn.textContent = 'Restored';
+      await reloadNotes();
+      Sync.broadcast('notes-changed');
+      syncNow();
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = 'Restore';
+      showToast("Couldn't restore it: " + (err.kind ? describeError(err) : err.message));
+    }
+  }
+
+  /* ---------- only the window you last used syncs ----------
+     With Notes open in several windows or tabs, the one you used last does the syncing;
+     the others pause and show a banner. Using a window (clicking or typing in it)
+     makes it the active one again. */
+
+  function becomeActive() {
+    const wasStandby = state.standby;
+    state.standby = false;
+    els.standbyBanner.hidden = true;
+    Sync.broadcast('active', { id: state.pageId });
+    if (wasStandby) {
+      reloadNotes();
+      scheduleSync();
+      startChecking();
+    }
+  }
+
+  function enterStandby() {
+    if (state.standby) return;
+    state.standby = true;
+    stopChecking();
+    clearTimeout(state.syncTimer);
+    state.syncTimer = null;
+    Sync.cancel();
+    flushSave();
+    els.standbyBanner.hidden = document.visibilityState === 'hidden' ? true : false;
+  }
+
+  /* ---------- sending edits as the app closes ----------
+     Chrome may pause the app as soon as you switch away, so a normal sync can't run then.
+     Instead, unsent notes are handed to the browser with keepalive requests, which finish
+     even after the page is paused or closed. The next sync confirms what arrived. */
+  function sendOnClose() {
+    // Runs synchronously from memory: the page may be paused right after this.
+    if (!state.config || state.standby || !navigator.onLine) return;
+    let budget = 60000; // browsers allow about 64 KB of keepalive requests at once
+    for (const n of state.notes) {
+      const open = n.id === state.currentId;
+      const content = open ? els.editor.value : n.content;
+      const pending = open && content !== n.content ? !!(n.sha || content.trim()) : isPending(n);
+      if (!pending) continue;
+      const deleting = n.deleted && !open;
+      const size = deleting ? 300 : Math.ceil(new TextEncoder().encode(content).length * 1.4) + 400;
+      if (size > budget) continue;
+      budget -= GH.sendOnClose(state.config, deleting ? 'DELETE' : 'PUT', pathOfNote(n.id), content, n.sha,
+        (deleting ? 'Delete note: ' : n.sha ? 'Update note: ' : 'Add note: ') + Sync.titleOf(content));
+    }
   }
 
   /* ---------- app updates (service worker) ---------- */
@@ -1099,9 +1555,62 @@
   els.nudgeConnect.addEventListener('click', () => showSetup());
   els.nudgeDismiss.addEventListener('click', () => {
     state.nudgeDismissedAt = Date.now();
-    DB.kvSet('nudgeDismissedAt', state.nudgeDismissedAt);
+    Prefs.set('nudgeDismissedAt', state.nudgeDismissedAt);
     renderNudge();
   });
+
+  // Sort, tags, pin, preview, history
+  els.sortSelect.addEventListener('change', () => {
+    state.sort = els.sortSelect.value;
+    Prefs.set('sort', state.sort);
+    renderList();
+  });
+  els.tagBar.addEventListener('click', (e) => {
+    const chip = e.target.closest('.tag-chip');
+    if (!chip) return;
+    state.tagFilter = state.tagFilter === chip.dataset.tag ? null : chip.dataset.tag;
+    renderList();
+  });
+  els.pinBtn.addEventListener('click', togglePin);
+  els.previewBtn.addEventListener('click', () => setPreview(!state.preview));
+  els.preview.addEventListener('change', onPreviewClick);
+  els.historyBtn.addEventListener('click', openHistory);
+  els.historyClose.addEventListener('click', closeHistory);
+  els.historyList.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-sha]');
+    if (btn) showVersion(btn.dataset.sha);
+  });
+  els.historyRestore.addEventListener('click', restoreVersion);
+  els.historyPanel.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeHistory();
+  });
+
+  // Token expiry and deleted notes (Settings)
+  els.tokenWarningBtn.addEventListener('click', () => {
+    showSetup();
+    els.replaceTokenBtn.click();
+  });
+  els.tokenExpiryChange.addEventListener('click', () => {
+    els.tokenExpiryField.hidden = false;
+    const exp = tokenExpiry();
+    if (exp) els.tokenExpiryInput.value = new Date(exp).toISOString().slice(0, 10);
+    els.tokenExpiryInput.focus();
+  });
+  els.tokenExpiryInput.addEventListener('change', async () => {
+    const v = els.tokenExpiryInput.value;
+    if (!v) return;
+    await setTokenExpiry(new Date(v + 'T12:00:00').getTime());
+    renderTokenExpiry();
+    els.tokenExpiryField.hidden = true;
+    showToast('Token expiry date saved.');
+  });
+  els.deletedBtn.addEventListener('click', showDeleted);
+
+  // Several windows: using this one makes it the one that syncs
+  els.standbyBtn.addEventListener('click', becomeActive);
+  for (const type of ['pointerdown', 'keydown', 'focus']) {
+    window.addEventListener(type, () => { if (state.standby) becomeActive(); }, true);
+  }
 
   els.newBtn.addEventListener('click', () => createNote(''));
   els.list.addEventListener('click', (e) => {
@@ -1147,8 +1656,10 @@
       state.syncTimer = null;
       stopChecking();
       Sync.cancel();
+      sendOnClose(); // hand unsent edits to the browser before Chrome can pause this page
       flushSave();
     } else {
+      becomeActive(); // the window you're looking at is the one that syncs
       scheduleSync(); // syncs straight away if the 5 minutes have passed while you were away
       startChecking(); // and look for changes from your other devices right away
       if (state.reg) state.reg.update().catch(() => {});
@@ -1174,13 +1685,24 @@
     const shared = takeSharedText();
     showMain(); // show the app straight away, even if storage is slow to answer
     state.config = (await watchDb(DB.kvGet('config'))) || null;
-    state.nudgeDismissedAt = (await watchDb(DB.kvGet('nudgeDismissedAt'))) || 0;
+    await watchDb(recoverDraft()); // put back anything typed just before the app was last closed
+    state.nudgeDismissedAt = Prefs.get('nudgeDismissedAt', null) ?? ((await watchDb(DB.kvGet('nudgeDismissedAt'))) || 0);
+    state.sort = Prefs.get('sort', 'edited');
+    els.sortSelect.value = state.sort;
+    state.pinned = new Set(Prefs.get('pinned', []));
+    state.preview = !!Prefs.get('preview', false);
+    if (state.config && !state.config.tokenExpires) {
+      // Connected before expiry tracking existed: assume a year from today.
+      state.config = { ...state.config, tokenAddedAt: Date.now() };
+      await setTokenExpiry(Date.now() + TOKEN_DAYS * DAY);
+    }
+    becomeActive();
     await reloadNotes();
     if (shared) await createNote(shared);
     if (link) {
       // Opened from the QR code on another device: connect to the same repository.
       showSetup();
-      const connected = await connectRepo(link.owner, link.repo, link.token);
+      const connected = await connectRepo(link.owner, link.repo, link.token, link.dates);
       if (!connected && els.setupError.hidden) showSetupError("This setup code didn't work. Show a new QR code on your other device and scan it again.");
       return;
     }

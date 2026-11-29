@@ -2,7 +2,7 @@
    and syncs notes in the background when the connection comes back. */
 
 // Change this whenever you change ANY app file, or installed copies keep the old version.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = 'notes-shell-' + VERSION;
 const SHELL = [
   './',
@@ -11,6 +11,8 @@ const SHELL = [
   'manifest.webmanifest',
   'js/db.js',
   'js/github.js',
+  'js/merge.js',
+  'js/markdown.js',
   'js/sync.js',
   'js/zip.js',
   'js/app.js',
@@ -21,7 +23,7 @@ const SHELL = [
   'icons/icon-maskable-512.png',
 ];
 
-importScripts('js/db.js', 'js/github.js', 'js/sync.js');
+importScripts('js/db.js', 'js/github.js', 'js/merge.js', 'js/sync.js');
 
 self.addEventListener('install', (event) => {
   // cache: 'reload' skips the browser's HTTP cache so we store the files that were just published.

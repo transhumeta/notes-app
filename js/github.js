@@ -103,15 +103,48 @@
       return decodeBase64(data.content);
     },
 
-    /* { content, sha } or null if the file doesn't exist. */
-    async getFile(cfg, path) {
+    /* { content, sha } or null if the file doesn't exist. `ref` (optional) reads an older
+       version: a commit sha. */
+    async getFile(cfg, path, ref) {
       try {
-        const data = await request(cfg, 'GET', `${repoPath(cfg)}/contents/${filePath(path)}?ref=${encodeURIComponent(cfg.branch)}`);
+        const data = await request(cfg, 'GET', `${repoPath(cfg)}/contents/${filePath(path)}?ref=${encodeURIComponent(ref || cfg.branch)}`);
         return { content: decodeBase64(data.content), sha: data.sha };
       } catch (err) {
         if (err.kind === 'notfound') return null;
         throw err;
       }
+    },
+
+    /* Commits that changed `path` (a file or a folder), newest first:
+       [{ sha, message, date }] */
+    async listCommits(cfg, path, perPage) {
+      const data = await request(cfg, 'GET', `${repoPath(cfg)}/commits?sha=${encodeURIComponent(cfg.branch)}&path=${encodeURIComponent(path)}&per_page=${perPage || 30}`);
+      return data.map((c) => ({ sha: c.sha, message: (c.commit.message || '').split('\n')[0], date: c.commit.committer ? c.commit.committer.date : c.commit.author.date }));
+    },
+
+    /* One commit's changed files and parent: { files: [{ filename, status }], parent } */
+    async getCommit(cfg, sha) {
+      const data = await request(cfg, 'GET', `${repoPath(cfg)}/commits/${encodeURIComponent(sha)}`);
+      return { files: (data.files || []).map((f) => ({ filename: f.filename, status: f.status })), parent: data.parents && data.parents[0] ? data.parents[0].sha : null };
+    },
+
+    /* Send a save or delete that the browser finishes even if the page is closed or paused
+       (fetch keepalive). Fire and forget: the next sync checks what actually happened.
+       Keepalive requests are limited to about 64 KB in total, so the caller keeps count. */
+    sendOnClose(cfg, method, path, content, sha, message) {
+      const body = { message, branch: cfg.branch };
+      if (method === 'PUT') body.content = encodeBase64(content);
+      if (sha) body.sha = sha;
+      const json = JSON.stringify(body);
+      try {
+        fetch(API + `${repoPath(cfg)}/contents/${filePath(path)}`, {
+          method,
+          keepalive: true,
+          headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + cfg.token, 'Content-Type': 'application/json' },
+          body: json,
+        }).catch(() => {});
+      } catch (_) { /* too large or not supported: the next sync sends it */ }
+      return json.length;
     },
 
     /* Create (sha = null) or update a file. Fails with kind 'conflict' if it changed since `sha`. */

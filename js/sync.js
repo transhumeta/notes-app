@@ -169,7 +169,8 @@
     const res = await GH.putFile(ctx.cfg, pathOf(id), content, sha, message);
     ctx.tree = res.treeSha;
     // Still dirty if the note was edited (or deleted) while the request was in flight.
-    await DB.update(id, (cur) => (cur ? { ...cur, sha: res.sha, dirty: cur.deleted || cur.content !== content } : undefined));
+    // `base` remembers the version GitHub now has, for merging later edits.
+    await DB.update(id, (cur) => (cur ? { ...cur, sha: res.sha, base: content, dirty: cur.deleted || cur.content !== content } : undefined));
   }
 
   async function pushContent(ctx, note) {
@@ -190,18 +191,29 @@
       return;
     }
     if (remote.content === content) {
-      await DB.update(note.id, (cur) => (cur ? { ...cur, sha: remote.sha, dirty: cur.deleted || cur.content !== content } : undefined));
+      await DB.update(note.id, (cur) => (cur ? { ...cur, sha: remote.sha, base: content, dirty: cur.deleted || cur.content !== content } : undefined));
       return;
     }
 
-    // Changed here AND on another device. Keep both: the other version stays as the
-    // note, and this device's version becomes a new "(conflict copy)" note.
+    // Changed here AND on another device. If the two changed different lines, combine them
+    // (compared with the last version both had). Otherwise keep both: the other version
+    // stays as the note, and this device's version becomes a "(conflict copy)" note.
     let mine = content;
+    let merged = null;
     await DB.update(note.id, (cur) => {
       if (!cur) return undefined;
       mine = cur.content;
-      return { ...cur, content: remote.content, sha: remote.sha, dirty: false, deleted: false, updatedAt: Date.now() };
+      merged = typeof cur.base === 'string' && root.merge3 ? root.merge3(cur.base, mine, remote.content) : null;
+      if (merged !== null) {
+        return { ...cur, content: merged, sha: remote.sha, base: remote.content, dirty: merged !== remote.content, deleted: false, updatedAt: Date.now() };
+      }
+      return { ...cur, content: remote.content, sha: remote.sha, base: remote.content, dirty: false, deleted: false, updatedAt: Date.now() };
     });
+    if (merged !== null) {
+      if (merged !== remote.content) ctx.pushAgain = true; // send the combined version
+      emit('merged', { title: titleOf(merged) });
+      return;
+    }
     await DB.put({ id: newId(), content: markAsCopy(mine), updatedAt: Date.now(), sha: null, dirty: true, deleted: false });
     ctx.pushAgain = true;
     emit('conflict', { title: titleOf(remote.content) });
@@ -219,7 +231,7 @@
           if (remote) {
             // Edited on another device since we last saw it: keep that version instead of deleting it.
             await DB.update(note.id, (cur) => (cur && cur.deleted
-              ? { ...cur, content: remote.content, sha: remote.sha, deleted: false, dirty: false, updatedAt: Date.now() }
+              ? { ...cur, content: remote.content, sha: remote.sha, base: remote.content, deleted: false, dirty: false, updatedAt: Date.now() }
               : undefined));
             emit('restored', { title: titleOf(remote.content) });
             return;
@@ -256,7 +268,7 @@
       const content = await GH.getBlob(ctx.cfg, sha);
       await DB.update(id, (cur) => (cur && cur.dirty
         ? undefined // edited here while downloading: keep the local edit, it will conflict-check on push
-        : { id, content, sha, updatedAt: firstImport ? createdFromId(id) : Date.now(), dirty: false, deleted: false }));
+        : { ...(cur || {}), id, content, sha, base: content, updatedAt: firstImport ? createdFromId(id) : Date.now(), dirty: false, deleted: false }));
     });
 
     for (const local of locals) {
