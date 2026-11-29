@@ -7,8 +7,9 @@
   const Sync = self.NotesSync;
 
   const SAVE_DELAY = 300;    // ms after typing stops before saving on the device
-  const SYNC_DELAY = 3000;   // ms after the last save before sending it to GitHub
-  const POLL_EVERY = 60000;  // check GitHub for changes made on other devices
+  // Sync with GitHub every 5 minutes while the app is open (and whenever the sync button
+  // is pressed). The tests set NOTES_SYNC_EVERY to a few seconds.
+  const SYNC_EVERY = self.NOTES_SYNC_EVERY || 5 * 60 * 1000;
   const narrow = window.matchMedia('(max-width: 760px)');
 
   const byId = (id) => document.getElementById(id);
@@ -74,6 +75,7 @@
     saveTimer: null,
     saving: null,          // promise while a save is in flight
     syncTimer: null,
+    lastAttempt: 0,        // when this page last tried to sync (succeeded or not)
     reg: null,             // service worker registration
     updateRequested: false,
     editorInHistory: false,
@@ -275,7 +277,7 @@
     } else if (!navigator.onLine || (err && err.kind === 'network')) {
       kind = 'offline';
       label = pending ? `Offline · ${pending} unsynced` : 'Offline';
-      title = 'Changes are saved on this device and will sync when you are back online.';
+      title = 'Changes are saved on this device and will sync once you are back online.';
     } else if (err) {
       kind = 'error';
       label = err.kind === 'auth' ? 'Token rejected' : 'Sync error';
@@ -283,7 +285,7 @@
     } else if (pending) {
       kind = 'pending';
       label = `${pending} unsynced`;
-      title = 'Sync now';
+      title = 'Saved on this device. Syncs with GitHub every 5 minutes. Click to sync now.';
     } else if (!state.lastSync) {
       kind = 'pending';
       label = 'Sync now';
@@ -291,7 +293,7 @@
     } else {
       kind = 'ok';
       label = 'Synced';
-      title = `Last synced ${relTime(state.lastSync)}. Click to sync now.`;
+      title = `Last synced ${relTime(state.lastSync)}. Syncs every 5 minutes. Click to sync now.`;
     }
     els.syncBtn.dataset.state = kind;
     els.syncLabel.textContent = label;
@@ -356,7 +358,6 @@
     renderList();
     if (note.content) {
       Sync.broadcast('notes-changed');
-      scheduleSync();
     }
   }
 
@@ -378,7 +379,6 @@
     requestCloseEditor();
     await reloadNotes();
     Sync.broadcast('notes-changed');
-    scheduleSync();
     if (snapshot.content.trim()) showToast('Note deleted', 'Undo', () => undoDelete(snapshot));
   }
 
@@ -388,7 +388,6 @@
       : { ...snapshot, deleted: false, dirty: true, sha: null })); // already deleted on GitHub: re-create it
     await reloadNotes();
     Sync.broadcast('notes-changed');
-    scheduleSync();
     openNote(snapshot.id);
   }
 
@@ -467,7 +466,6 @@
         else state.notes.push(saved);
         render();
         Sync.broadcast('notes-changed');
-        scheduleSync();
       } catch (err) {
         console.error(err);
         showToast("Couldn't save on this device: " + err.message);
@@ -479,9 +477,15 @@
     return task;
   }
 
-  function scheduleSync(delay) {
+  /* When to sync: every 5 minutes while the app is open (counted from the last sync), or
+     when you press the sync button. Typing doesn't trigger a sync. If the app was closed
+     for longer than that, it's overdue, so it syncs as soon as you open it. */
+  function scheduleSync() {
     clearTimeout(state.syncTimer);
-    state.syncTimer = setTimeout(() => syncNow(), delay == null ? SYNC_DELAY : delay);
+    state.syncTimer = null;
+    if (!state.config || document.visibilityState === 'hidden') return;
+    const last = Math.max(state.lastSync, state.lastAttempt);
+    state.syncTimer = setTimeout(() => syncNow(), Math.max(0, last + SYNC_EVERY - Date.now()));
   }
 
   async function syncNow(options) {
@@ -490,33 +494,21 @@
     state.syncTimer = null;
     await flushSave();
     if (!state.config) return;
-    // Never start a sync from a page in the background: Chrome on Android may pause the
-    // page halfway through. Android's background sync (in the service worker) sends it instead.
-    if (document.visibilityState === 'hidden') {
-      if (pendingCount()) requestBackgroundSync();
-      return;
-    }
-    if (!navigator.onLine) {
-      renderStatus();
-      requestBackgroundSync();
-      if (manual) showToast("You're offline. Your changes are saved on this device and will sync when you're back online.");
-      return;
-    }
+    // Never sync from a page in the background: Chrome on Android may pause the page
+    // halfway through. The next sync happens once the app is open again.
+    if (document.visibilityState === 'hidden') return;
+    state.lastAttempt = Date.now();
     try {
+      if (!navigator.onLine) {
+        renderStatus();
+        if (manual) showToast("You're offline. Your changes are saved on this device and will sync once you're back online.");
+        return;
+      }
       await Sync.run();
     } catch (err) {
-      if (err.kind === 'network' || err.kind === 'aborted') requestBackgroundSync();
       if (manual && err.kind !== 'aborted') showToast(describeError(err));
-    }
-  }
-
-  /* Ask the browser to sync from the service worker once it's back online, even if the app is closed. */
-  async function requestBackgroundSync() {
-    try {
-      const reg = state.reg || (navigator.serviceWorker && (await navigator.serviceWorker.getRegistration()));
-      if (reg && reg.sync) await reg.sync.register('notes-sync');
-    } catch (_) {
-      /* Background Sync not available: the app syncs next time it's opened instead. */
+    } finally {
+      scheduleSync(); // the next one, 5 minutes from now
     }
   }
 
@@ -1110,14 +1102,13 @@
     if (document.visibilityState === 'hidden') {
       hideQr(); // never leave the setup code on screen in the background
       // Leaving the app: stop any running sync now, before Chrome can pause this page
-      // while it holds the sync lock. Save, then let Android's background sync send the
-      // changes (it keeps working after the page is paused or closed).
+      // while it holds the sync lock, and save. Unsynced changes go with the next sync.
+      clearTimeout(state.syncTimer);
+      state.syncTimer = null;
       Sync.cancel();
-      flushSave().then(() => {
-        if (state.config && pendingCount()) requestBackgroundSync();
-      });
+      flushSave();
     } else {
-      if (state.config) syncNow();
+      scheduleSync(); // syncs straight away if the 5 minutes have passed while you were away
       if (state.reg) state.reg.update().catch(() => {});
     }
   });
@@ -1125,17 +1116,12 @@
   // Chrome's last warning before it pauses the page: make sure no sync is left holding the lock.
   document.addEventListener('freeze', () => Sync.cancel());
 
-  window.addEventListener('online', () => {
-    renderStatus();
-    syncNow();
-  });
+  window.addEventListener('online', renderStatus);
   window.addEventListener('offline', renderStatus);
 
   setInterval(() => {
-    if (document.visibilityState !== 'visible') return;
-    if (state.config && navigator.onLine) syncNow();
-    if (!els.main.hidden) render(); // refresh "5 min ago" labels
-  }, POLL_EVERY);
+    if (document.visibilityState === 'visible' && !els.main.hidden) render(); // refresh "5 min ago" labels
+  }, 60000);
 
   /* ---------- start ---------- */
 
@@ -1156,7 +1142,7 @@
       if (!connected && els.setupError.hidden) showSetupError("This setup code didn't work. Show a new QR code on your other device and scan it again.");
       return;
     }
-    if (state.config) syncNow();
+    scheduleSync();
   }
 
   init();

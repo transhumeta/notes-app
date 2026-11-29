@@ -9,7 +9,7 @@ A small notes app that works offline, with optional backup and sync to your own 
 - **No account needed to start.** Open the app and write. Notes are saved in the browser on that device. Connect GitHub whenever you want a backup or sync across devices, and notes you've already written are uploaded then. Until you connect, the app shows **Not backed up**, and **Download all notes (.zip)** in Settings saves a copy of everything.
 - **No server.** The app is a few static files hosted by GitHub Pages. It talks directly to the GitHub API from your browser.
 - **Notes are Markdown files.** Each note is saved as `notes/<id>.md` in a separate private repository. The first line is the note's title. Every save is a commit, so the repository's history is your version history.
-- **Device first, GitHub second.** Notes are saved on the device right away (in IndexedDB) and synced to GitHub a few seconds later, or when you're back online. If the app is closed while offline, Chrome can still send the changes in the background once the connection returns.
+- **Device first, GitHub second.** Notes are saved on the device right away (in IndexedDB). They sync with GitHub **every 5 minutes while the app is open**, or straight away when you press the sync button. If the app was closed for longer than 5 minutes, it syncs as soon as you open it. Changes made just before closing the app are sent at the next sync after you reopen it.
 - **Conflicts never lose data.** If the same note is changed on two devices before they sync, the other device's version is kept and this device's version is saved as a separate "(conflict copy)" note.
 - **Share to Notes (Android).** Once installed, Notes appears in Android's share sheet. Sharing a link or some text creates a new note.
 
@@ -47,7 +47,7 @@ The app is plain HTML, CSS and JavaScript, with no build step.
 | `js/db.js` | Storage on the device (IndexedDB) |
 | `js/zip.js` | Builds the .zip for "Download all notes" |
 | `js/vendor/qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 by Kazuhiko Arase (MIT), unmodified. Draws the phone setup QR code. |
-| `sw.js` | Service worker: offline copy of the app and background sync |
+| `sw.js` | Service worker: offline copy of the app |
 | `manifest.webmanifest` | Name, icons and share target for installing |
 
 **When you change any file, also change `VERSION` in `sw.js`** (for example `v1` to `v2`). Without that, installed copies keep running the old version. Open copies then show a "A new version is ready" banner with a **Reload** button.

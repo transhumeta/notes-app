@@ -2,7 +2,7 @@
    and syncs notes in the background when the connection comes back. */
 
 // Change this whenever you change ANY app file, or installed copies keep the old version.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'notes-shell-' + VERSION;
 const SHELL = [
   './',

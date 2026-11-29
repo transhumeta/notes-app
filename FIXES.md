@@ -9,7 +9,7 @@
 
 ## App fixes (recommended)
 
-- [x] **3. No sync when going into the background.** When the app is hidden, register Android's background sync only, and don't start a sync from the page. *(Main cause.)*
+- [x] **3. No sync when going into the background.** When the app is hidden, don't start a sync from the page. *(Main cause.)* Since v5 the app syncs only every 5 minutes while open, or on the sync button, so it no longer uses Android's background sync either.
 - [x] **4. Take back a stuck lock.** If a sync waits more than about 10 seconds for the lock, take it over. This is safe because GitHub rejects saves based on an out-of-date version.
 - [x] **5. Stop a sync before Chrome pauses the page.** Use Chrome's "about to pause" warning to cancel the running sync and release the lock.
 - [x] **6. Don't let the app freeze on a blocked read.** If reading notes from the device takes too long, show "Waiting for another Notes window…" instead of hanging.
