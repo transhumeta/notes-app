@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "C:\\Users\\anuku\\Desktop\\metacog\\notes-app\\styles.css"
+        ],
+        "createdAt": "2026-11-29T20:32:15.200Z",
+        "reason": "Claude decided: the flagged rule is .md blockquote, the conventional Markdown quote rendering (neutral --border grey, not an accent card), matching GitHub's own blockquote style"
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 // Checks the deployed site on GitHub Pages (no token needed, no API calls are made).
 const { chromium } = require('@playwright/test');
-const { ok, count } = require('./lib');
+const { ok, count, appShell } = require('./lib');
 
 const URL = 'https://transhumeta.github.io/notes-app/';
 
