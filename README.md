@@ -21,13 +21,14 @@ Open the app link above.
 
 ## Turn on backup and sync (optional)
 
-1. Create a token: open [New fine-grained token](https://github.com/settings/personal-access-tokens/new) on GitHub.
-   - **Repository access:** choose *Only select repositories*, then pick your notes repository.
-   - **Permissions:** set *Contents* to **Read and write**.
-   - Use a separate token for each device. If you lose a device, you can revoke just its token.
-2. In the app, tap **Not backed up** (or **Set up sync**). Enter the repository (for example `transhumeta/notes`) and paste the token.
+**On your computer:**
+1. In the app, click **Not backed up** (or **Set up sync**).
+2. Click **Create a token on GitHub**. GitHub's token page opens with the name, a one-year expiry and the right permission (*Contents: Read and write*) already filled in. Under **Repository access**, choose **Only select repositories** and pick your notes repository. Then click **Generate token** and copy it.
+3. Back in the app, click **Paste**. The app finds your notes repository by itself and connects.
 
-The token is stored only in that browser and is sent only to `api.github.com`. The app refuses to connect to a public repository.
+**On your phone:** on the computer, open **Settings** and choose **Show QR code**. Scan it with the phone's camera. The phone opens the app and connects to the same repository, with no typing needed. The code hides itself after two minutes, because anyone who sees it could read your notes.
+
+The token is stored only in the browser and is sent only to `api.github.com`. The app refuses to connect to a public repository. When the token expires (after a year), the app shows **Token rejected**. Click it and repeat steps 2 and 3.
 
 In **Settings** you can disconnect at any time:
 - **Disconnect from GitHub** keeps your notes on the device. If you reconnect to the same repository later, any changes made in the meantime are synced. If you connect a different repository, all the notes are uploaded there.
@@ -45,6 +46,7 @@ The app is plain HTML, CSS and JavaScript, with no build step.
 | `js/github.js` | GitHub API calls |
 | `js/db.js` | Storage on the device (IndexedDB) |
 | `js/zip.js` | Builds the .zip for "Download all notes" |
+| `js/vendor/qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 by Kazuhiko Arase (MIT), unmodified. Draws the phone setup QR code. |
 | `sw.js` | Service worker: offline copy of the app and background sync |
 | `manifest.webmanifest` | Name, icons and share target for installing |
 

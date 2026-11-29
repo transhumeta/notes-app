@@ -14,8 +14,21 @@
   const byId = (id) => document.getElementById(id);
   const els = {
     setup: byId('setup'),
-    setupForm: byId('setup-form'),
     setupTitle: byId('setup-title'),
+    setupDone: byId('setup-done'),
+    phoneSection: byId('phone-section'),
+    qrShow: byId('qr-show'),
+    qrPanel: byId('qr-panel'),
+    qrCode: byId('qr-code'),
+    qrCountdown: byId('qr-countdown'),
+    qrHide: byId('qr-hide'),
+    replaceTokenBtn: byId('replace-token-btn'),
+    tokenForm: byId('token-form'),
+    tokenLink: byId('token-link'),
+    pasteBtn: byId('paste-btn'),
+    repoPicker: byId('repo-picker'),
+    repoOptions: byId('repo-options'),
+    repoField: byId('repo-field'),
     setupLede: byId('setup-lede'),
     setupRepo: byId('setup-repo'),
     setupToken: byId('setup-token'),
@@ -66,6 +79,7 @@
     editorInHistory: false,
     ignorePop: false,
     wipeArmed: false,
+    busy: false,
     nudgeDismissedAt: 0,
     persistAsked: false,
   };
@@ -507,23 +521,62 @@
     return m ? { owner: m[1], repo: m[2] } : null;
   }
 
+  const looksLikeToken = (s) => /^(github_pat_|gh[pousr]_)[A-Za-z0-9_]{20,}$/.test(s);
+  const hasAuthProblem = () => !!state.config && !!state.syncError && ['auth', 'notfound', 'forbidden'].includes(state.syncError.kind);
+
+  function deviceName() {
+    const ua = navigator.userAgent;
+    if (/Android/i.test(ua)) return 'Android';
+    if (/iPhone|iPad/i.test(ua)) return 'iPhone';
+    if (/Windows/i.test(ua)) return 'Windows';
+    if (/CrOS/i.test(ua)) return 'Chromebook';
+    if (/Macintosh|Mac OS X/i.test(ua)) return 'Mac';
+    if (/Linux/i.test(ua)) return 'Linux';
+    return 'device';
+  }
+
+  /* GitHub's "new fine-grained token" page with everything filled in: a name, a
+     one-year expiry and read/write access to repository contents. The only thing
+     left to choose on GitHub is which repository. */
+  function tokenUrl() {
+    const d = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    const params = {
+      name: `Notes · ${deviceName()} · ${stamp}`.slice(0, 40),
+      description: `Lets the Notes app (${location.origin}${location.pathname}) sync your notes.`,
+      expires_in: '366',
+      contents: 'write',
+    };
+    if (state.config) params.target_name = state.config.owner;
+    const query = Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+    return 'https://github.com/settings/personal-access-tokens/new?' + query;
+  }
+
   /* One screen for both "connect GitHub" (not connected yet) and "settings" (connected). */
   function showSetup() {
     const connected = !!state.config;
+    const authProblem = hasAuthProblem();
     const name = connected ? state.config.owner + '/' + state.config.repo : '';
     els.setupTitle.textContent = connected ? 'Settings' : 'Back up & sync';
-    els.setupLede.textContent = connected
-      ? 'Your notes are saved on this device and synced to GitHub.'
-      : 'Your notes are saved on this device. Connect a private GitHub repository to back them up and sync them across your devices.';
-    if (connected) els.setupRepo.value = name;
-    els.setupToken.value = '';
-    els.setupToken.placeholder = connected ? 'Leave blank to keep the current token' : 'github_pat_…';
+    els.setupLede.replaceChildren();
+    if (!connected) {
+      els.setupLede.textContent = 'Your notes are saved on this device. Connect GitHub to back them up and sync them across your devices. It takes two steps:';
+    } else if (authProblem) {
+      els.setupLede.append(`GitHub no longer accepts this device's token for `, el('strong', null, name), '. Create a new one to keep syncing:');
+    } else {
+      els.setupLede.append('Connected to ', el('strong', null, name), '. Your notes sync automatically.');
+    }
+    els.setupDone.hidden = !connected;
+    els.phoneSection.hidden = !connected || authProblem;
+    hideQr();
+    els.replaceTokenBtn.hidden = !connected || authProblem;
+    els.tokenForm.hidden = connected && !authProblem;
+    resetTokenForm();
     els.setupCancel.textContent = connected ? 'Cancel' : 'Not now';
     els.disconnectActions.hidden = !connected;
-    els.deviceText.replaceChildren();
-    if (connected) {
-      els.deviceText.append('Connected to ', el('strong', null, name), '.');
-    } else {
+    els.deviceText.hidden = connected;
+    if (!connected) {
       const n = noteCount();
       els.deviceText.textContent = n
         ? `${n} note${n === 1 ? ' is' : 's are'} saved only in this browser. Clearing the browser's data would delete ${n === 1 ? 'it' : 'them'}.`
@@ -534,12 +587,22 @@
     hideSetupError();
     els.main.hidden = true;
     els.setup.hidden = false;
-    if (!connected) els.setupRepo.focus();
+    window.scrollTo(0, 0);
   }
 
   function showMain() {
+    hideQr();
     els.setup.hidden = true;
     els.main.hidden = false;
+  }
+
+  function resetTokenForm() {
+    els.setupToken.value = '';
+    els.repoPicker.hidden = true;
+    els.repoOptions.replaceChildren();
+    els.repoField.hidden = true;
+    els.setupRepo.value = '';
+    els.tokenLink.href = tokenUrl();
   }
 
   function showSetupError(message) {
@@ -551,30 +614,97 @@
   }
 
   function setBusy(busy) {
+    state.busy = busy;
     els.setupSubmit.disabled = busy;
-    els.setupSubmit.textContent = busy ? 'Connecting…' : state.config ? 'Save' : 'Connect';
+    els.pasteBtn.disabled = busy;
+    els.setupSubmit.textContent = busy ? 'Connecting…' : state.config ? 'Save new token' : 'Connect';
   }
 
-  async function onSetupSubmit(e) {
-    e.preventDefault();
+  /* Step 2: the token was pasted. Work out which repository it's for, then connect. */
+  async function onTokenSubmit(e) {
+    if (e) e.preventDefault();
+    if (state.busy) return;
     hideSetupError();
-    const parsed = parseRepo(els.setupRepo.value);
-    if (!parsed) return showSetupError('Enter the repository as username/repository, for example octocat/notes.');
+    const token = els.setupToken.value.trim();
+    if (!token) return showSetupError('Paste the token you created on GitHub.');
 
+    if (!els.repoField.hidden) { // fallback: the repository was typed in
+      const parsed = parseRepo(els.setupRepo.value);
+      if (!parsed) return showSetupError('Enter the repository as username/repository, for example octocat/notes.');
+      return connectRepo(parsed.owner, parsed.repo, token);
+    }
+    if (state.config) return connectRepo(state.config.owner, state.config.repo, token); // replacing the token
+
+    setBusy(true);
+    let repos;
+    try {
+      repos = await GH.listRepos({ token });
+    } catch (err) {
+      setBusy(false);
+      if (err.kind === 'forbidden' || err.kind === 'notfound') {
+        els.repoField.hidden = false;
+        showSetupError("Couldn't look up your repositories with this token. Enter the repository's name instead.");
+        els.setupRepo.focus();
+        return;
+      }
+      return showSetupError(describeError(err, 'setup'));
+    }
+    setBusy(false);
+
+    const candidates = repos
+      .filter((r) => r.private)
+      .sort((a, b) => (b.name.toLowerCase() === 'notes') - (a.name.toLowerCase() === 'notes'));
+    if (candidates.length === 0) {
+      return showSetupError(
+        "This token can't reach a private repository. Create it again on GitHub and, under Repository access, choose Only select repositories and pick your notes repository."
+      );
+    }
+    if (candidates.length === 1) return connectRepo(candidates[0].owner.login, candidates[0].name, token);
+
+    // The token can reach several private repositories: let the user choose.
+    els.repoOptions.replaceChildren(...candidates.map((r) => {
+      const btn = el('button', 'btn', r.owner.login + '/' + r.name);
+      btn.type = 'button';
+      btn.addEventListener('click', () => connectRepo(r.owner.login, r.name, token));
+      return btn;
+    }));
+    els.repoPicker.hidden = false;
+  }
+
+  async function onPaste() {
+    hideSetupError();
+    let text = '';
+    try {
+      text = (await navigator.clipboard.readText()).trim();
+    } catch (_) {
+      /* the browser didn't allow reading the clipboard */
+    }
+    if (!text) {
+      els.setupToken.focus();
+      showSetupError("Couldn't read the clipboard. Long-press (or right-click) the box and choose Paste.");
+      return;
+    }
+    els.setupToken.value = text;
+    if (looksLikeToken(text)) onTokenSubmit();
+    else showSetupError("That doesn't look like a GitHub token. Copy the token on GitHub, then press Paste again.");
+  }
+
+  /* Connect this device to owner/repo with the given token. Returns true on success. */
+  async function connectRepo(owner, repoName, token) {
+    hideSetupError();
     const prev = state.config;
-    const sameRepo = !!prev && prev.owner.toLowerCase() === parsed.owner.toLowerCase() && prev.repo.toLowerCase() === parsed.repo.toLowerCase();
-    const token = els.setupToken.value.trim() || (sameRepo ? prev.token : '');
-    if (!token) return showSetupError('Paste a GitHub access token.');
+    const sameRepo = !!prev && prev.owner.toLowerCase() === owner.toLowerCase() && prev.repo.toLowerCase() === repoName.toLowerCase();
     if (prev && !sameRepo && pendingCount() > 0) {
-      return showSetupError(`You have unsynced changes for ${prev.owner}/${prev.repo}. Sync them before switching repositories.`);
+      showSetupError(`You have unsynced changes for ${prev.owner}/${prev.repo}. Sync them before switching repositories.`);
+      return false;
     }
 
     setBusy(true);
     try {
-      const repo = await GH.getRepo({ owner: parsed.owner, repo: parsed.repo, token });
+      const repo = await GH.getRepo({ owner, repo: repoName, token });
       if (!repo.private) {
         showSetupError('This repository is public, so anyone could read your notes. Make it private on GitHub, or use a private repository.');
-        return;
+        return false;
       }
       const cfg = { owner: repo.owner.login, repo: repo.name, branch: repo.default_branch || 'main', token };
       const target = (cfg.owner + '/' + cfg.repo).toLowerCase();
@@ -598,13 +728,105 @@
       Sync.broadcast('config-changed');
       showMain();
       await reloadNotes();
+      showToast(sameRepo ? 'Token updated.' : `Connected to ${cfg.owner}/${cfg.repo}.`);
       // Notes written before connecting have never been synced, so this sync uploads them.
       syncNow({ manual: true });
+      return true;
     } catch (err) {
       showSetupError(describeError(err, 'setup'));
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  /* ---------- set up another device by scanning a QR code ---------- */
+
+  /* The link carries the repository and this device's token in the #fragment,
+     which browsers never send to the server. The app removes it from the address
+     bar (and history) as soon as it opens. */
+  function connectLink() {
+    const c = state.config;
+    return `${location.origin}${location.pathname}#connect=${encodeURIComponent(c.owner + '/' + c.repo)}&t=${encodeURIComponent(c.token)}`;
+  }
+
+  function takeConnectLink() {
+    if (!location.hash.startsWith('#connect=')) return null;
+    const params = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname + location.search);
+    const repo = parseRepo(params.get('connect') || '');
+    const token = (params.get('t') || '').trim();
+    return repo && token ? { owner: repo.owner, repo: repo.repo, token } : null;
+  }
+
+  function loadQrLibrary() {
+    if (self.qrcode) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'js/vendor/qrcode.js';
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error("the QR code library didn't load"));
+      document.head.append(script);
+    });
+  }
+
+  function qrSvg(text) {
+    const qr = self.qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    const count = qr.getModuleCount();
+    const quiet = 4;
+    const size = count + quiet * 2;
+    let d = '';
+    for (let row = 0; row < count; row++) {
+      for (let col = 0; col < count; col++) {
+        if (qr.isDark(row, col)) d += `M${col + quiet} ${row + quiet}h1v1h-1z`;
+      }
+    }
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    svg.setAttribute('shape-rendering', 'crispEdges');
+    const bg = document.createElementNS(NS, 'rect');
+    bg.setAttribute('width', size);
+    bg.setAttribute('height', size);
+    bg.setAttribute('fill', '#ffffff');
+    const dots = document.createElementNS(NS, 'path');
+    dots.setAttribute('d', d);
+    dots.setAttribute('fill', '#000000');
+    svg.append(bg, dots);
+    return svg;
+  }
+
+  let qrTimer = null;
+  const QR_SECONDS = 120;
+
+  async function showQr() {
+    try {
+      await loadQrLibrary();
+    } catch (err) {
+      showToast("Couldn't create the QR code: " + err.message);
+      return;
+    }
+    els.qrCode.replaceChildren(qrSvg(connectLink()));
+    els.qrPanel.hidden = false;
+    els.qrShow.hidden = true;
+    let left = QR_SECONDS;
+    const tick = () => {
+      els.qrCountdown.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+      if (left-- <= 0) hideQr();
+    };
+    clearInterval(qrTimer);
+    tick();
+    qrTimer = setInterval(tick, 1000);
+  }
+
+  function hideQr() {
+    clearInterval(qrTimer);
+    qrTimer = null;
+    els.qrCode.replaceChildren();
+    els.qrPanel.hidden = true;
+    els.qrShow.hidden = false;
   }
 
   function resetWipe() {
@@ -758,11 +980,39 @@
 
   /* ---------- wiring ---------- */
 
-  els.setupForm.addEventListener('submit', onSetupSubmit);
+  els.tokenForm.addEventListener('submit', onTokenSubmit);
+  els.pasteBtn.addEventListener('click', onPaste);
+  els.setupToken.addEventListener('input', (e) => {
+    // Pasting a whole token into the box connects straight away.
+    if (e.inputType === 'insertFromPaste' && els.repoField.hidden && looksLikeToken(els.setupToken.value.trim())) onTokenSubmit();
+  });
+  els.tokenLink.addEventListener('click', () => {
+    els.tokenLink.href = tokenUrl(); // fresh timestamp in the token's name
+  });
+  els.replaceTokenBtn.addEventListener('click', () => {
+    els.replaceTokenBtn.hidden = true;
+    els.tokenForm.hidden = false;
+    resetTokenForm();
+    hideSetupError();
+  });
   els.setupCancel.addEventListener('click', () => {
+    if (state.config && !hasAuthProblem()) {
+      // Settings: just close the "replace token" form.
+      els.tokenForm.hidden = true;
+      els.replaceTokenBtn.hidden = false;
+      resetTokenForm();
+      hideSetupError();
+      return;
+    }
     showMain();
     render();
   });
+  els.setupDone.addEventListener('click', () => {
+    showMain();
+    render();
+  });
+  els.qrShow.addEventListener('click', showQr);
+  els.qrHide.addEventListener('click', hideQr);
   els.setupDisconnect.addEventListener('click', () => disconnect(false));
   els.setupWipe.addEventListener('click', onWipe);
   els.exportBtn.addEventListener('click', exportNotes);
@@ -815,6 +1065,7 @@
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
+      hideQr(); // never leave the setup code on screen in the background
       // Leaving the app: save now, and make sure unsynced changes get sent.
       flushSave().then(() => {
         if (state.config && pendingCount()) {
@@ -844,6 +1095,7 @@
 
   /* Opens straight to your notes. GitHub is optional: connect it any time to back up and sync. */
   async function init() {
+    const link = takeConnectLink(); // first, so the token leaves the address bar immediately
     registerServiceWorker();
     const shared = takeSharedText();
     state.config = (await DB.kvGet('config')) || null;
@@ -851,6 +1103,13 @@
     showMain();
     await reloadNotes();
     if (shared) await createNote(shared);
+    if (link) {
+      // Opened from the QR code on another device: connect to the same repository.
+      showSetup();
+      const connected = await connectRepo(link.owner, link.repo, link.token);
+      if (!connected && els.setupError.hidden) showSetupError("This setup code didn't work. Show a new QR code on your other device and scan it again.");
+      return;
+    }
     if (state.config) syncNow();
   }
 

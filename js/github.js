@@ -70,6 +70,9 @@
 
     getRepo: (cfg) => request(cfg, 'GET', repoPath(cfg)),
 
+    /* Repositories the token can see (used to find the notes repository automatically). */
+    listRepos: (cfg) => request(cfg, 'GET', '/user/repos?per_page=100&sort=updated'),
+
     /* Every file in the repo. `ref` is a branch name or a tree sha. */
     async getTree(cfg, ref) {
       try {

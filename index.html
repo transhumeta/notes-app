@@ -21,38 +21,61 @@
 </head>
 <body>
   <main id="setup" class="setup" hidden>
-    <form id="setup-form" class="setup-card" novalidate>
+    <div class="setup-card">
       <div class="setup-head">
         <img src="icons/icon.svg" alt="" width="44" height="44">
         <h1 id="setup-title">Back up &amp; sync</h1>
+        <button id="setup-done" type="button" class="btn small" hidden>Done</button>
       </div>
       <p id="setup-lede" class="lede"></p>
 
-      <label class="field">
-        <span>Repository</span>
-        <input id="setup-repo" name="repo" type="text" placeholder="username/notes" autocomplete="off" autocapitalize="off" spellcheck="false">
-      </label>
-      <label class="field">
-        <span>Access token</span>
-        <input id="setup-token" name="token" type="password" placeholder="github_pat_…" autocomplete="off">
-      </label>
+      <section id="phone-section" class="setup-section" hidden>
+        <h2>Set up your phone</h2>
+        <p>Scan a code with your phone's camera to connect it to the same repository. No token needed on the phone.</p>
+        <button id="qr-show" type="button" class="btn">Show QR code</button>
+        <div id="qr-panel" class="qr-panel" hidden>
+          <div id="qr-code" class="qr-code" role="img" aria-label="QR code that connects another device to your notes"></div>
+          <p class="qr-warning">Anyone who sees this code can read your notes. It hides itself in <span id="qr-countdown">2:00</span>.</p>
+          <button id="qr-hide" type="button" class="btn small">Hide code</button>
+        </div>
+      </section>
 
-      <details class="help">
-        <summary>How do I get a token?</summary>
-        <ol>
-          <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">New fine-grained token</a> on GitHub.</li>
-          <li>Under <strong>Repository access</strong>, choose <strong>Only select repositories</strong> and pick your notes repository.</li>
-          <li>Under <strong>Permissions</strong>, set <strong>Contents</strong> to <strong>Read and write</strong>.</li>
-          <li>Generate the token and paste it here. Use a separate token on each device, so you can revoke one without affecting the others.</li>
+      <button id="replace-token-btn" type="button" class="btn" hidden>Replace token</button>
+
+      <form id="token-form" class="token-form" novalidate>
+        <ol class="steps">
+          <li>
+            <a id="token-link" class="btn github" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>
+              <span>Create a token on GitHub</span>
+            </a>
+            <p class="hint">GitHub opens with the settings filled in. Under <strong>Repository access</strong>, choose <strong>Only select repositories</strong> and pick your notes repository. Then click <strong>Generate token</strong> and copy it.</p>
+          </li>
+          <li>
+            <div class="paste-row">
+              <input id="setup-token" type="password" placeholder="Paste the token here" autocomplete="off" aria-label="Access token">
+              <button id="paste-btn" type="button" class="btn">Paste</button>
+            </div>
+          </li>
         </ol>
-      </details>
 
-      <p id="setup-error" class="form-error" role="alert" hidden></p>
+        <div id="repo-picker" class="repo-picker" hidden>
+          <p>Which repository should hold your notes?</p>
+          <div id="repo-options" class="repo-options"></div>
+        </div>
 
-      <div class="setup-actions">
-        <button id="setup-submit" type="submit" class="btn primary">Connect</button>
-        <button id="setup-cancel" type="button" class="btn">Not now</button>
-      </div>
+        <label id="repo-field" class="field" hidden>
+          <span>Repository</span>
+          <input id="setup-repo" type="text" placeholder="username/notes" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+
+        <p id="setup-error" class="form-error" role="alert" hidden></p>
+
+        <div class="setup-actions">
+          <button id="setup-submit" type="submit" class="btn primary">Connect</button>
+          <button id="setup-cancel" type="button" class="btn">Not now</button>
+        </div>
+      </form>
 
       <div class="setup-device">
         <p id="device-text"></p>
@@ -64,7 +87,7 @@
       </div>
 
       <p class="fineprint">Your token is stored only in this browser and is sent only to api.github.com.</p>
-    </form>
+    </div>
   </main>
 
   <div id="main" class="main" hidden>
