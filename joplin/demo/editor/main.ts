@@ -308,7 +308,13 @@ const main = () => {
 			if (event.link.startsWith('#')) {
 				void control?.execCommand(EditorCommandType.JumpToHash, event.link.substring(1));
 			} else if (/^(https?|mailto):/i.test(event.link)) {
-				window.open(event.link, '_blank', 'noopener');
+				// A link element rather than window.open(), which sandboxed
+				// frames often block.
+				const anchor = document.createElement('a');
+				anchor.href = event.link;
+				anchor.target = '_blank';
+				anchor.rel = 'noopener noreferrer';
+				anchor.click();
 			}
 			break;
 		}
