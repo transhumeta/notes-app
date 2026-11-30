@@ -34,7 +34,7 @@
 			"@joplin/renderer/*": ["stubs/renderer/*"],
 			"@joplin/utils": ["stubs/utils/index"],
 			"@joplin/utils/*": ["stubs/utils/*"],
-			"@joplin/fork-uslug/*": ["stubs/fork-uslug/*"]
+			"@joplin/fork-uslug/*": ["packages/fork-uslug/*"]
 		}
 	},
 	"include": [
