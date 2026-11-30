@@ -1,0 +1,54 @@
+{
+	// Compiler options copied from Joplin's root tsconfig.json so the code is
+	// checked the same way upstream checks it.
+	"compilerOptions": {
+		"module": "commonjs",
+		"target": "es2017",
+		"esModuleInterop": true,
+		"strict": false,
+		"alwaysStrict": true,
+		"forceConsistentCasingInFileNames": true,
+		"noFallthroughCasesInSwitch": true,
+		"noImplicitAny": true,
+		"noImplicitReturns": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"strictBindCallApply": true,
+		"strictFunctionTypes": true,
+		"jsx": "react",
+		"skipLibCheck": true,
+		"allowUmdGlobalAccess": true,
+		"types": ["node"],
+		"noEmit": true,
+
+		// "packages" holds the real Joplin code; "stubs" holds type-only
+		// declarations for the parts of Joplin that were not copied. rootDirs
+		// lets a relative import such as '../../app.reducer' in packages/
+		// resolve to stubs/app-desktop/app.reducer.d.ts.
+		"baseUrl": ".",
+		"rootDirs": ["packages", "stubs"],
+		"paths": {
+			"@joplin/editor/*": ["packages/editor/*"],
+			"@joplin/lib/*": ["stubs/lib/*"],
+			"@joplin/renderer": ["stubs/renderer/index"],
+			"@joplin/renderer/*": ["stubs/renderer/*"],
+			"@joplin/utils": ["stubs/utils/index"],
+			"@joplin/utils/*": ["stubs/utils/*"],
+			"@joplin/fork-uslug/*": ["stubs/fork-uslug/*"]
+		}
+	},
+	"include": [
+		"packages/**/*.ts",
+		"packages/**/*.tsx",
+		"stubs/**/*.d.ts"
+	],
+	"exclude": [
+		"**/node_modules",
+		"**/*.test.ts",
+		"**/*.test.tsx",
+		"packages/editor/testing/**",
+		"packages/editor/**/testing/**",
+		"packages/editor/jest.setup.js",
+		"packages/editor/jest.config.js"
+	]
+}
