@@ -1,11 +1,11 @@
 # Joplin sidebar and editor (extracted, AI removed)
 
-This folder holds a copy of the sidebar and note editor from [Joplin](https://github.com/laurent22/joplin)'s desktop app, taken from commit `d3e0bc8ffd062541113397856bb7efb80112cca2` (29 November 2026). Everything to do with AI has been removed. The rest of the notes app is unchanged and doesn't use this folder yet.
+This folder holds a copy of the desktop screen of [Joplin](https://github.com/laurent22/joplin) (sidebar, note list, note editor and preview), taken from commit `d3e0bc8ffd062541113397856bb7efb80112cca2` (29 November 2026), with what it needs to run in a browser. Everything to do with AI has been removed. The rest of the notes app is unchanged and doesn't use this folder yet.
 
 **Status:**
 
 - **The Markdown editor runs on its own.** Open `demo/editor/index.html` to try it. See [Running the editor on its own](#running-the-editor-on-its-own).
-- **The sidebar and note editor screen type-check but don't run yet.** The parts of Joplin they depend on (data models, settings, commands, app state) were not copied. They are replaced by type declarations in `stubs/` that have no implementation. Making them run means providing those modules, backed by the notes app's own storage.
+- **The full screen runs in a browser tab, with sample notes.** Joplin's own data models, settings, commands, app state and Markdown renderer run on a SQLite database in the page, kept in the browser between visits. See [Running the full screen](#running-the-full-screen).
 
 ## What's here
 
@@ -16,15 +16,20 @@ This folder holds a copy of the sidebar and note editor from [Joplin](https://gi
 | `packages/app-desktop/gui/Sidebar/` | The sidebar: notebooks, tags, "All notes", note counts, expand and collapse, keyboard navigation, drag and drop. |
 | `packages/app-desktop/gui/NoteEditor/` | The note editor screen: title bar, toolbar, the editor body (CodeMirror 6, CodeMirror 5, TinyMCE, plain text, whiteboard), the Markdown preview, status bar, tag bar, note lock panel, saving, and resource (attachment) handling. |
 | `packages/app-desktop/` (other files) | The smaller components those two use, kept at their original paths so imports work unchanged: `Button`, `ToolbarButton`, `NoteToolbar`, `NoteTextViewer` and the `note-viewer/` iframe page, `ResizableLayout`, `ItemList`, `TagList`, `PasswordInput`, `ErrorBoundary` and a few hooks and utilities. |
+| `packages/app-desktop/gui/MainScreen*`, `NoteList*`, dialogs | The rest of the main screen: the note list and its header and controls, search, the notebook, note properties and tag dialogs, notifications and the window-level commands. |
 | `packages/app-desktop/style.scss` | Stylesheet entry point for the copied components (compiles with Dart Sass). |
-| `stubs/` | Type-only declarations (`.d.ts`) for the 210 Joplin modules the copied code imports but that were not copied, generated from Joplin's source. Each file starts with a `STUB` comment. |
+| `packages/lib/` | The parts of `@joplin/lib` the screen runs on: data models (notes, notebooks, tags, revisions), the database and its migrations, settings, the Redux reducer, `CommandService`, `KeymapService`, search, trash and sort order. |
+| `packages/renderer/`, `turndown*`, `fork-*`, `utils/` | Joplin's Markdown renderer (used by the preview) and the smaller packages it and the models use, copied whole. |
+| `platform/` | Browser versions of what the copied code expects from Node.js, Electron and Joplin's desktop start-up, written for notes-app: the start-up and Redux store (`app/application.ts`), the database driver and browser storage (`app/storage/`), a memory file system, dialogs, keyboard shortcuts and a stand-in for Electron's menus and bridge. Each file says what it replaces. See [How the browser version is put together](#how-the-browser-version-is-put-together). |
+| `stubs/` | Type-only declarations (`.d.ts`) for the 59 Joplin modules the copied code imports but that aren't part of the browser version (plugins, sync targets, Electron's main process, for example). Each file starts with a `STUB` comment. |
 | `shims/` | Small working versions of the Joplin modules the editor needs at runtime, written for notes-app: logging, focus helpers, theme colours, and a few string, URL and time helpers. Each file says what it covers. |
 | `demo/editor/` | A standalone page that runs the Markdown editor: `index.html`, its script `main.ts`, and the built `editor-demo.js`. |
+| `demo/app/` | The full screen in a browser tab: `index.html`, `main.tsx`, the sample notes and the build script. |
 | `LICENSE` | Joplin's licence (AGPL-3.0-or-later). |
 
-Tests for the sidebar and note editor were not copied, because they need Joplin's database test harness. The editor package's own tests are included and run against the shims (see below).
+Tests for the screen were not copied, because they need Joplin's database test harness. The editor package's own tests are included and run against the shims (see below).
 
-Not copied: the note list, settings screens, dialogs, the plugin system, sync, and Electron's main process.
+Not copied: the settings screens, the Rich Text editor's TinyMCE files, the plugin system, sync, encryption set-up, import and export, and Electron's main process.
 
 ## What was removed (AI)
 
@@ -38,15 +43,16 @@ Not copied: the note list, settings screens, dialogs, the plugin system, sync, a
 | `gui/NoteEditor/NoteBody/CodeMirror/v6/Editor.tsx`, `.../utils/useEditorSearchExtension.ts` | Removed filtering of semantic search keywords. |
 | `stubs/` | Left out the AI chat panel, AI services, embeddings, the MCP server and the plugin `joplin.ai` API. Removed AI settings, chat and embedding database types, and semantic search from the search engine declarations. |
 
-Each changed file has a `Modified for notes-app` line at the top, as the AGPL requires. Joplin's OCR feature is still referenced in the setting declarations, since it isn't part of the AI layer.
+Each changed file has a `Modified for notes-app` line at the top, as the AGPL requires. The AI settings and their comments are also removed from Joplin's settings list (`lib/models/settings/builtInMetadata.ts`). The two database migrations that created AI tables are kept as empty steps, so that database version numbers match Joplin's. Joplin's OCR feature is still referenced in the setting declarations, since it isn't part of the AI layer.
 
 ## Checking it
 
 ```
 cd joplin
 npm install
-npm run typecheck   # all copied code, plus the demo against the shims
+npm run typecheck   # all copied code and the browser layer, plus the editor demo against the shims
 npm test            # Joplin's own tests for the editor and slug packages
+npm run build:app   # builds the full-screen demo (see below)
 ```
 
 `npm install` uses `.npmrc`, which skips install scripts (so Electron's binary isn't downloaded; only its types are needed) and accepts the same peer-dependency mismatches Joplin's yarn setup accepts. The type check uses Joplin's own compiler settings and covers every copied source file.
@@ -104,38 +110,64 @@ The page must also set Joplin's `--joplin-*` CSS variables from the theme, becau
 ### Things to know
 
 - **Size.** `editor-demo.js` is 1.9 MB minified. Most of that is syntax highlighting for code blocks in other languages (C++, PHP, Rust and so on), which the editor loads on demand. In the notes app, build with code splitting (for example `esbuild --splitting --format=esm`) so those load only when a note uses them.
-- **Rich-text editor.** The ProseMirror rich-text editor in `packages/editor/ProseMirror` doesn't run yet. It needs Joplin's Markdown↔HTML renderer (`@joplin/renderer` and its HTML-to-Markdown converter), which is still a stub.
+- **Rich-text editor.** The ProseMirror rich-text editor in `packages/editor/ProseMirror` isn't part of this demo. It needs Joplin's Markdown↔HTML renderer and HTML-to-Markdown converter, which are now copied (the full screen uses the renderer for its preview), so it can be wired up next.
 - **Very fast synthetic typing.** In automated tests that send keystrokes a few milliseconds apart straight after jumping the cursor from a script, a character is occasionally placed one position off just after Enter. This comes from the editor itself (it also happens on a bare page) and never happened at a human typing speed or when clicking before typing.
 
-## Making it run
+## Running the full screen
 
-The copied code imports Joplin modules by name, for example `@joplin/lib/models/Setting`, `@joplin/lib/services/CommandService` or `../../app.reducer`. `tsconfig.json` points those names at `stubs/`. To wire the UI up, write a module with the same exports as the stub, then point the import at it, in `tsconfig.json` `paths` and in your bundler's aliases.
+```
+npm run build:app
+```
 
-These are the modules the UI uses most (number of files importing each):
+Then open `demo/app/index.html`, or `demo/app/dist/joplin-app.html`, which is the same page in one file for hosts that serve a single file. The build writes `app.js` and `app.css` next to `index.html`; they aren't committed (about 9 MB). `npm run build:app:dev` builds without minifying, with source maps.
 
-| Module | Files | What it is |
-| --- | --- | --- |
-| `@joplin/lib/locale` | 54 | `_()` translation function. Can return the English string. |
-| `@joplin/lib/services/CommandService` | 40 | Command bus: every toolbar button, menu item and shortcut runs through it. |
-| `@joplin/lib/utils/focusHandler` | 28 | Small helpers that move keyboard focus. |
-| `@joplin/lib/models/Setting` | 25 | Settings store (`Setting.value(key)`). |
-| `@joplin/lib/theme` | 24 | Theme colours and style builders. |
-| `@joplin/utils/Logger` | 22 | Logging. Can wrap `console`. |
-| `@joplin/lib/services/plugins/reducer` | 21 | Plugin state. Can be an empty plugin list. |
-| `app-desktop/services/bridge` | 19 | Electron bridge (windows, dialogs, opening files). Needs browser replacements. |
-| `@joplin/lib/shim` | 19 | Platform functions (timers, file system, fetch). |
-| `app-desktop/app.reducer` | 18 | Redux app state: selected note and folder, layout, editor panes. |
-| `@joplin/renderer` | 16 | Markdown to HTML renderer for the preview. |
-| `@joplin/lib/models/Note`, `Folder`, `BaseModel`, `Resource` | 12, 5, 12, 6 | Data models. These map onto the notes app's IndexedDB and GitHub storage. |
+The page starts Joplin's desktop screen with sample notes: four notebooks (one inside another), four tags, and nine notes and to-dos (`demo/app/sampleNotes.ts`). It works like Joplin desktop:
 
-Things that are specific to Electron and need a browser version:
+- notebooks and sub-notebooks, with note counts, icons (emoji picker included), drag and drop, and the Trash
+- tags, "All notes" and search, with matches highlighted in the editor and the preview
+- notes and to-dos: create, tick, rename, move (also by dragging onto a notebook), duplicate, tag, delete and restore from the Trash
+- the Markdown editor with the preview beside it, as in Joplin: maths (KaTeX), highlighted code, tables, checkboxes you can tick in the preview, and scrolling kept in step
+- Joplin's toolbar, context menus, dialogs and keyboard shortcuts
 
-- `NoteTextViewer` loads the preview from a `joplin-content://` address that Joplin registers in Electron. In a browser, serve `gui/note-viewer/index.html` from a normal URL.
-- `services/bridge`, `utils/customProtocols` and the `packageInfo.js` file that `ErrorBoundary` reads are generated or provided by Joplin's Electron build.
-- Icons use Font Awesome classes (`fas fa-…`), so the page must load Font Awesome. See the end of `style.scss` for the other vendor stylesheets.
+Everything is kept in the browser, so it is still there after a reload. Nothing is sent anywhere.
 
-`shims/` already covers `focusHandler`, `Logger` and the parts of `theme` and `Setting` the editor needs. As more of the UI is wired up, move modules from `stubs/` to `shims/` (or to real implementations) and add them to the `paths` in `tsconfig.json`. `demo/editor/tsconfig.json` shows how to look in `shims/` first and fall back to `stubs/`.
+### What isn't included
+
+These features stay where Joplin puts them, and say they aren't available when used: sync, attachments, the Rich Text editor, editing a note in another app, opening a note in a new window, exporting, spell checker languages and the settings screen. Mermaid diagrams and ABC music notation show as code, because they need large extra scripts. Location tracking is off. The browser keeps a few shortcuts for itself (Ctrl+N, Ctrl+T and Ctrl+W in Chrome, for example).
+
+### Where the notes are kept
+
+Joplin's models talk to SQLite through a small driver interface (`selectOne`, `selectAll`, `exec`). The browser version runs SQLite as WebAssembly ([`@sqlite.org/sqlite-wasm`](https://sqlite.org/wasm)) with the database in memory, and saves a copy of it to IndexedDB half a second after each change and when the page is hidden (`platform/app/storage/`). This works from a file or any static host, with no special headers. Where the browser refuses storage (some private windows and sandboxed frames), the page says so once and keeps changes until it is closed.
+
+To keep notes somewhere else, for example in the notes app's own storage, replace `DatabaseDriverBrowser.ts` and `snapshotStore.ts`. Nothing else talks to storage.
+
+### How the browser version is put together
+
+Joplin's code imports modules by name (`@joplin/lib/models/Setting`) and by relative path (`../../app.reducer`). Both the type check (`tsconfig.json`) and the build (`demo/app/build.mjs`) look for each module in three places, in order:
+
+1. `packages/`: Joplin's own code, unchanged except where noted.
+2. `platform/`: a browser version written for notes-app, for modules that need Node.js or Electron (the Electron bridge, the file system, crypto, menus) or that start Joplin up.
+3. `stubs/`: type declarations only, for modules the browser version doesn't use at runtime.
+
+Node.js built-ins map to browser packages (`path-browserify`, `buffer`, `events`) or to `platform/node/`. The build also inlines the note viewer page, its scripts and the renderer's stylesheets, and the fonts, so the page needs no other files.
+
+The start-up in `platform/app/application.ts` follows Joplin's `BaseApplication` and desktop `app.ts`: it opens the database, loads the settings, creates the Redux store with Joplin's reducers and middleware, registers the commands and key map, and selects the last notebook. Things that differ from Electron:
+
+- **Keyboard shortcuts.** In Joplin desktop, shortcuts belong to Electron's application menu. Here `platform/app/keyboardShortcuts.ts` turns key presses into Joplin accelerators with Joplin's `KeymapService` and runs the matching command.
+- **Menus.** Context menus are Joplin's own, drawn as HTML by `platform/node/electron.ts`.
+- **Confirmations.** Electron's confirmation box is synchronous and a browser's isn't, so the four places that ask for one now wait for the answer.
+- **The preview** is Joplin's `note-viewer/index.html`, shown as `srcdoc` instead of from Electron's `joplin-content://` protocol.
+
+Joplin files changed for the browser (each has a `Modified for notes-app` line):
+
+| File | Change |
+| --- | --- |
+| `gui/NoteTextViewer.tsx` | Shows the viewer page as `srcdoc`. |
+| `gui/note-viewer/index.html` | Uses the stylesheets and scripts the build puts in the page. |
+| `gui/utils/loadScript.ts` | Skips scripts the build already bundles (the emoji picker). |
+| `gui/WindowCommandsAndDialogs/commands/deleteFolder.ts`, `enableNoteEncryption.ts`, `gui/Sidebar/hooks/useOnRenderItem.tsx`, `gui/NoteList/utils/canManuallySortNotes.ts` | Wait for the (asynchronous) confirmation. |
+| `style.scss` | Lists only the copied components. |
 
 ## Licence
 
-Most of this folder comes from Joplin and is licensed under AGPL-3.0-or-later (see `LICENSE`). `shims/` and `demo/` were written for notes-app and are distributed under the same licence, because they are combined with Joplin's code. `packages/fork-uslug` is under the MIT licence. If this code becomes part of the notes app, the app as a whole has to be distributed under the AGPL, with its source available to everyone who uses it, including people who only use the hosted version. The Joplin name, logos and icons are trademarks and not covered by this licence.
+Most of this folder comes from Joplin and is licensed under AGPL-3.0-or-later (see `LICENSE`). `platform/`, `shims/` and `demo/` were written for notes-app and are distributed under the same licence, because they are combined with Joplin's code. `packages/fork-uslug` is under the MIT licence. If this code becomes part of the notes app, the app as a whole has to be distributed under the AGPL, with its source available to everyone who uses it, including people who only use the hosted version. The Joplin name, logos and icons are trademarks and not covered by this licence.

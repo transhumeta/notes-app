@@ -1,3 +1,5 @@
+// Modified for notes-app on 2026-11-30 from Joplin d3e0bc8ffd06: waits for the
+// confirmation, which is asynchronous in the browser version (Electron's is synchronous).
 import * as React from 'react';
 import { DragEventHandler, MouseEventHandler, useCallback, useMemo, useRef } from 'react';
 import { ItemClickListener, ItemDragListener, ListItem, ListItemType } from '../types';
@@ -200,7 +202,7 @@ const useOnRenderItem = (props: Props) => {
 					new MenuItem({
 						label: deleteButtonLabel,
 						click: async () => {
-							const ok = bridge().showConfirmMessageBox(deleteMessage, {
+							const ok = await bridge().showConfirmMessageBox(deleteMessage, {
 								buttons: [deleteButtonLabel, _('Cancel')],
 								defaultId: 1,
 							});

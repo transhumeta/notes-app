@@ -7,6 +7,7 @@
 		"lib": ["es2020", "dom", "dom.iterable"],
 		"paths": {
 			"@joplin/editor/*": ["packages/editor/*"],
+			"@joplin/lib/themes/type": ["packages/lib/themes/type"],
 			"@joplin/lib/*": ["shims/lib/*", "stubs/lib/*"],
 			"@joplin/renderer": ["stubs/renderer/index"],
 			"@joplin/renderer/*": ["stubs/renderer/*"],

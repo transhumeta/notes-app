@@ -1,6 +1,14 @@
+// Modified for notes-app on 2026-11-30 from Joplin d3e0bc8ffd06: scripts the
+// browser build bundles (registered with registerBundledScript) count as
+// already loaded, as there are no vendor files to load them from.
 import Logger from '@joplin/utils/Logger';
 
 const logger = Logger.create('loadScript');
+
+const bundledScriptIds = new Set<string>();
+export const registerBundledScript = (id: string) => {
+	bundledScriptIds.add(id);
+};
 
 export interface Script {
 	id: string;
@@ -10,6 +18,11 @@ export interface Script {
 
 export const loadScript = async (script: Script, document: Document) => {
 	return new Promise((resolve) => {
+		if (bundledScriptIds.has(script.id)) {
+			resolve(null);
+			return;
+		}
+
 		// eslint-disable-next-line no-console
 		console.info('Loading script:', script);
 

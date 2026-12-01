@@ -1,0 +1,5 @@
+# Built by `npm run build:app` (see demo/app/build.mjs).
+app.js
+app.css
+app.js.LEGAL.txt
+dist/

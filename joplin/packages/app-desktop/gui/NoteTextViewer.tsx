@@ -1,3 +1,6 @@
+// Modified for notes-app on 2026-11-30 from Joplin d3e0bc8ffd06: the viewer
+// page is given as srcdoc (see utils/noteViewerPage) instead of being loaded
+// from the joplin-content:// protocol, which only exists in Electron.
 import PostMessageService, { MessageResponse, ResponderComponentType } from '@joplin/lib/services/PostMessageService';
 import * as React from 'react';
 import { reg } from '@joplin/lib/registry';
@@ -7,8 +10,7 @@ import { ForwardedRef, forwardRef, RefObject, useContext, useEffect, useImperati
 import { WindowIdContext } from './NewWindowOrIFrame';
 import useDocument from '@joplin/lib/hooks/dom/useDocument';
 import { _ } from '@joplin/lib/locale';
-import getAssetPath from '../utils/getAssetPath';
-import { toForwardSlashes } from '@joplin/utils/path';
+import noteViewerPage from '../utils/noteViewerPage';
 
 interface IpcMessageEvent {
 	channel?: string;
@@ -263,7 +265,7 @@ const NoteTextViewer = forwardRef((props: Props, ref: ForwardedRef<NoteViewerCon
 			style={viewerStyle}
 			allow={allow}
 			aria-label={_('Note viewer')}
-			src={`joplin-content://note-viewer/${toForwardSlashes(getAssetPath('gui/note-viewer/index.html'))}`}
+			srcDoc={noteViewerPage}
 		></iframe>
 	);
 });

@@ -17,33 +17,48 @@
 		"strictFunctionTypes": true,
 		"jsx": "react",
 		"skipLibCheck": true,
+		"resolveJsonModule": true,
 		"allowUmdGlobalAccess": true,
 		"types": ["node"],
 		"noEmit": true,
 
-		// "packages" holds the real Joplin code; "stubs" holds type-only
-		// declarations for the parts of Joplin that were not copied. rootDirs
-		// lets a relative import such as '../../app.reducer' in packages/
-		// resolve to stubs/app-desktop/app.reducer.d.ts.
+		// "packages" holds the real Joplin code. "platform" holds browser
+		// versions, written for notes-app, of the Joplin modules that were not
+		// copied (Electron, sync, plugins...). "stubs" holds type-only
+		// declarations for whatever is left. rootDirs lets a relative import
+		// such as '../../services/bridge' in packages/ resolve to the same path
+		// under platform/ or stubs/ when the real file isn't there.
 		"baseUrl": ".",
-		"rootDirs": ["packages", "stubs"],
+		"rootDirs": ["packages", "platform", "stubs"],
 		"paths": {
 			"@joplin/editor/*": ["packages/editor/*"],
-			"@joplin/lib/*": ["stubs/lib/*"],
-			"@joplin/renderer": ["stubs/renderer/index"],
-			"@joplin/renderer/*": ["stubs/renderer/*"],
-			"@joplin/utils": ["stubs/utils/index"],
-			"@joplin/utils/*": ["stubs/utils/*"],
-			"@joplin/fork-uslug/*": ["packages/fork-uslug/*"]
+			"@joplin/lib/*": ["packages/lib/*", "platform/lib/*", "stubs/lib/*"],
+			"@joplin/renderer": ["packages/renderer/index"],
+			"@joplin/renderer/*": ["packages/renderer/*", "platform/renderer/*", "stubs/renderer/*"],
+			"@joplin/utils": ["packages/utils/index"],
+			"@joplin/utils/*": ["packages/utils/*", "platform/utils/*", "stubs/utils/*"],
+			"@joplin/fork-uslug": ["packages/fork-uslug/index"],
+			"@joplin/fork-uslug/*": ["packages/fork-uslug/*"],
+			"@joplin/fork-htmlparser2": ["packages/fork-htmlparser2/lib/index.d.ts"],
+			"@joplin/fork-sax": ["packages/fork-sax/lib/sax"],
+			"@joplin/turndown": ["packages/turndown/src/turndown"],
+			"@joplin/turndown-plugin-gfm": ["packages/turndown-plugin-gfm/src/gfm"]
 		}
 	},
 	"include": [
 		"packages/**/*.ts",
 		"packages/**/*.tsx",
-		"stubs/**/*.d.ts"
+		"platform/**/*.ts",
+		"platform/**/*.tsx",
+		"stubs/**/*.d.ts",
+		"demo/app/**/*.ts",
+		"demo/app/**/*.tsx"
 	],
 	"exclude": [
 		"**/node_modules",
+		// Joplin builds this package on its own, with strict settings; the app
+		// type-checks against its generated declarations in lib/ instead.
+		"packages/fork-htmlparser2/src/**",
 		"**/*.test.ts",
 		"**/*.test.tsx",
 		"packages/editor/testing/**",
