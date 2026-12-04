@@ -6,7 +6,7 @@ const launch = require('./launch');
 const path = require('path');
 
 const [page_, shotDir] = process.argv.slice(2);
-const url = 'file://' + path.resolve(page_);
+const url = (/^https?:/.test(page_) ? page_ : 'file://' + path.resolve(page_));
 const results = [];
 const check = (name, ok, detail = '') => { results.push({ name, ok, detail }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
 

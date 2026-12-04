@@ -54,12 +54,21 @@ npm run typecheck   # all copied code and the browser layer, plus the editor dem
 npm test            # Joplin's own tests for the editor and slug packages
 npm run build:app   # builds the full-screen demo (see below)
 npm run test:browser # builds it and runs the browser tests: editor demo, full screen on desktop and on a phone
-npm run build:pages # writes index.html, the page GitHub Pages serves at /notes-app/joplin/
+npm run build:pages # writes index.html, sw.js and assets/: what GitHub Pages serves at /notes-app/joplin/
 ```
 
 `test:browser` uses Playwright's Chromium (`npx playwright install chromium` once), or the Chrome at `CHROME_PATH`.
 
-**After changing anything the page uses, run `npm run build:pages` and commit `index.html`**: GitHub Pages serves that file as it is. The live page starts a new browser with the Welcome notebook only; the demo builds add three more sample notebooks.
+**After changing anything the page uses, run `npm run build:pages` and commit `index.html`, `sw.js` and `assets/`**: GitHub Pages serves them as they are. The live page starts a new browser with the Welcome notebook only; the demo builds add three more sample notebooks.
+
+The GitHub Pages build is split up so that it opens quickly on a slow connection, unlike the single-file demo (9 MB, 3.7 MB compressed):
+
+- `index.html` is 3 KB, so the loading screen shows at once.
+- The code is in pieces (`assets/`): what start-up needs (about 1.4 MB compressed), and what loads only when used: the Rich Text and legacy Markdown editors, programming-language support in the editor, the emoji picker, and the preview page.
+- The SQLite engine (`.wasm`, 0.4 MB compressed) and the fonts are files of their own, and code highlighting covers the 36 most common languages (`platform/renderer/highlightCommon.ts`).
+- `sw.js` keeps a copy of the start-up files in the browser. A first visit downloads about 2 MB; later visits open in about a second, also offline. The page says so on the first visit.
+
+The split build uses JavaScript modules, which browsers don't run from a file: to try it locally, serve the folder with a web server. The tests accept a web address in place of a file: `node tests/browser/app.test.js http://localhost:8080/joplin/ <screenshot dir>` (build with `--pages --all-samples` for the sample notes they expect).
 
 `npm install` uses `.npmrc`, which skips install scripts (so Electron's binary isn't downloaded; only its types are needed) and accepts the same peer-dependency mismatches Joplin's yarn setup accepts. The type check uses Joplin's own compiler settings and covers every copied source file.
 
@@ -185,9 +194,10 @@ Joplin files changed for the browser (each has a `Modified for notes-app` line):
 | `gui/Sidebar/Sidebar.tsx` | Deep dark mode button next to Synchronise. |
 | `lib/themes/oledDark.ts` | Black sidebar, note list and toolbars too (Joplin's version keeps them dark grey). |
 | Underline: `editor/types.ts`, `editor/CodeMirror/editorCommands/*`, `editor/CodeMirror/theme.ts`, `editor/ProseMirror/commands/commands.ts`, `gui/NoteEditor/editorCommandDeclarations.ts`, `gui/NoteEditor/NoteBody/CodeMirror/Toolbar.tsx`, `gui/menuCommandNames.ts`, `lib/services/KeymapService.ts`, `lib/services/commands/isEditorCommand.ts` | An Underline command, added the same way as Bold. |
-| `gui/NoteTextViewer.tsx` | Shows the viewer page as `srcdoc`. |
+| `gui/NoteTextViewer.tsx` | Shows the viewer page as `srcdoc`, once that page has loaded. |
 | `gui/note-viewer/index.html` | Uses the stylesheets and scripts the build puts in the page. |
-| `gui/utils/loadScript.ts` | Skips scripts the build already bundles (the emoji picker). |
+| `gui/utils/loadScript.ts` | Skips scripts the build already bundles, or loads them from the bundle when first needed (the emoji picker). |
+| `gui/NoteEditor/NoteEditor.tsx` | Loads the Rich Text and legacy Markdown editors only when used. |
 | `gui/WindowCommandsAndDialogs/commands/deleteFolder.ts`, `enableNoteEncryption.ts`, `gui/Sidebar/hooks/useOnRenderItem.tsx`, `gui/NoteList/utils/canManuallySortNotes.ts` | Wait for the (asynchronous) confirmation. |
 | `style.scss` | Lists only the copied components. |
 

@@ -36,7 +36,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ?
 		await settle();
 	};
 
-	await page.goto('file://' + path.resolve(process.argv[2]));
+	await page.goto((/^https?:/.test(process.argv[2]) ? process.argv[2] : 'file://' + path.resolve(process.argv[2])));
 	await page.waitForSelector('.nb-phone-bar', { timeout: 30000 });
 	await page.waitForTimeout(1500);
 	check('opens on the note list', await visibleColumn() === 'noteList', await visibleColumn());

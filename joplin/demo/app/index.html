@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Joplin, in the browser</title>
+<link rel="icon" href="data:,">
 <!--
   Joplin's desktop screen running in a browser tab, from the notes-app
   joplin-frontend branch. Joplin is copyright Laurent Cozic and contributors,
@@ -15,6 +16,9 @@
 	#nb-loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
 		font: 15px/1.4 system-ui, sans-serif; color: #627184; background: #fff; }
 	body.nb-ready #nb-loading { display: none; }
+	#nb-loading > div { max-width: 26em; padding: 0 24px; text-align: center; }
+	.nb-loading-note { margin-top: 10px; font-size: 13px; color: #8a94a3; }
+	@media (prefers-color-scheme: dark) { #nb-loading { background: #000; color: #aab3bf; } }
 	/* Phones: one column at a time (platform/app/phoneLayout.tsx). */
 	.nb-phone-strip { display: flex; transition: transform 0.22s ease-out; will-change: transform; }
 	@media (prefers-reduced-motion: reduce) { .nb-phone-strip { transition: none; } }

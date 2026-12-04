@@ -1,7 +1,7 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: loads the Rich Text and legacy Markdown editors only when used.
 import * as React from 'react';
 import { useState, useEffect, useCallback, useRef, useMemo, useContext } from 'react';
 import { NoteEntity } from '@joplin/lib/services/database/types';
-import TinyMCE from './NoteBody/TinyMCE/TinyMCE';
 import { connect } from 'react-redux';
 import MultiNoteActions from '../MultiNoteActions';
 import { htmlToMarkdown } from './utils';
@@ -46,7 +46,10 @@ import { ErrorCode } from '@joplin/lib/errors';
 import ItemChange from '@joplin/lib/models/ItemChange';
 import PlainEditor from './NoteBody/PlainEditor/PlainEditor';
 import CodeMirror6 from './NoteBody/CodeMirror/v6/CodeMirror';
-import CodeMirror5 from './NoteBody/CodeMirror/v5/CodeMirror';
+// notes-app: the Rich Text editor and the legacy Markdown editor load only
+// when used, so that the page starts with less to download.
+const TinyMCE = React.lazy(() => import('./NoteBody/TinyMCE/TinyMCE'));
+const CodeMirror5 = React.lazy(() => import('./NoteBody/CodeMirror/v5/CodeMirror'));
 import WhiteboardEditor from './NoteBody/WhiteboardEditor/WhiteboardEditor';
 import { hasWhiteboardFence } from '@joplin/lib/services/whiteboard/parse';
 import { openItemById } from './utils/contextMenu';
@@ -593,11 +596,11 @@ function NoteEditorContent(props: NoteEditorProps) {
 		editor = <WhiteboardEditor key={formNote.id} {...editorProps}/>;
 	} else if (builtInEditorVisible) {
 		if (props.bodyEditor === 'TinyMCE') {
-			editor = <TinyMCE {...editorProps}/>;
+			editor = <React.Suspense fallback={null}><TinyMCE {...editorProps}/></React.Suspense>;
 		} else if (props.bodyEditor === 'PlainText') {
 			editor = <PlainEditor {...editorProps}/>;
 		} else if (props.bodyEditor === 'CodeMirror5') {
-			editor = <CodeMirror5 {...editorProps}/>;
+			editor = <React.Suspense fallback={null}><CodeMirror5 {...editorProps}/></React.Suspense>;
 		} else if (props.bodyEditor === 'CodeMirror6') {
 			editor = <CodeMirror6 {...editorProps}/>;
 		} else {

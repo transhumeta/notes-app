@@ -1,6 +1,7 @@
 // Modified for notes-app on 2026-11-30 from Joplin d3e0bc8ffd06: the viewer
 // page is given as srcdoc (see utils/noteViewerPage) instead of being loaded
-// from the joplin-content:// protocol, which only exists in Electron.
+// from the joplin-content:// protocol, which only exists in Electron. The frame
+// is added once that page has loaded (modified 2026-12-04).
 import PostMessageService, { MessageResponse, ResponderComponentType } from '@joplin/lib/services/PostMessageService';
 import * as React from 'react';
 import { reg } from '@joplin/lib/registry';
@@ -10,7 +11,7 @@ import { ForwardedRef, forwardRef, RefObject, useContext, useEffect, useImperati
 import { WindowIdContext } from './NewWindowOrIFrame';
 import useDocument from '@joplin/lib/hooks/dom/useDocument';
 import { _ } from '@joplin/lib/locale';
-import noteViewerPage from '../utils/noteViewerPage';
+import { useNoteViewerPage } from '../utils/noteViewerPage';
 
 interface IpcMessageEvent {
 	channel?: string;
@@ -258,6 +259,10 @@ const NoteTextViewer = forwardRef((props: Props, ref: ForwardedRef<NoteViewerCon
 	}, [props.viewerStyle]);
 
 	const allow = useAllowAttribute();
+	const noteViewerPage = useNoteViewerPage();
+	// Until the page has loaded there is no frame, so the editor (which waits
+	// for the frame to say it is ready) sends the note once it is there.
+	if (!noteViewerPage) return <div className="noteTextViewer" style={viewerStyle} aria-label={_('Note viewer')} />;
 	return (
 		<iframe
 			className="noteTextViewer"
