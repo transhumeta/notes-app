@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Joplin, in the browser</title>
 <!--
   Joplin's desktop screen running in a browser tab, from the notes-app
@@ -15,6 +15,22 @@
 	#nb-loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
 		font: 15px/1.4 system-ui, sans-serif; color: #627184; background: #fff; }
 	body.nb-ready #nb-loading { display: none; }
+	/* Phones: one column at a time (platform/app/phoneLayout.tsx). */
+	.nb-phone-strip { display: flex; transition: transform 0.22s ease-out; will-change: transform; }
+	@media (prefers-reduced-motion: reduce) { .nb-phone-strip { transition: none; } }
+	.nb-phone-bar { font: 600 17px/1.2 Roboto, system-ui, sans-serif; }
+	.nb-phone-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+	.nb-phone-back { display: flex; align-items: center; gap: 8px; max-width: 60%; min-height: 44px; padding: 0 10px;
+		border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 400; cursor: pointer; }
+	.nb-phone-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.nb-phone-back:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+	.nb-phone-back + .nb-phone-title { display: none; }
+	/* Column resize handles: nothing to resize on a phone. */
+	.nb-phone .resizableLayoutItem div[style*="col-resize"] { display: none; }
+	/* A long press opens Joplin's menu instead of selecting the item's text. */
+	.nb-phone .sidebar, .nb-phone .note-list { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+	/* Text fields at 16px, so that phones don't zoom in when one is tapped. */
+	.nb-phone input, .nb-phone textarea { font-size: 16px !important; }
 	.nb-startup-error { margin: 24px; white-space: pre-wrap; font: 13px/1.5 ui-monospace, monospace; color: #a00; }
 </style>
 </head>

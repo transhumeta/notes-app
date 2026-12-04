@@ -11,6 +11,7 @@ import BrowserApplication from '../../platform/app/application';
 import Root from '../../platform/app/Root';
 import installKeyboardShortcuts from '../../platform/app/keyboardShortcuts';
 import installEventHandlerOverrides from '../../platform/app/eventHandlerOverrides';
+import installTouchContextMenu from '../../platform/app/touchContextMenu';
 import { registerBundledScript } from '../../packages/app-desktop/gui/utils/loadScript';
 import { EmojiButton } from '@joeattardi/emoji-button';
 import addSampleNotes from './sampleNotes';
@@ -46,6 +47,7 @@ const main = async () => {
 
 	installEventHandlerOverrides();
 	installKeyboardShortcuts();
+	installTouchContextMenu();
 
 	// For tests and the browser console.
 	(window as unknown as { joplinApp: BrowserApplication }).joplinApp = app;

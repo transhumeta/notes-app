@@ -35,11 +35,22 @@ const isEditableElement = (element: Element | null) => {
 	return false;
 };
 
+// Whether a contextmenu event comes from a long press rather than a mouse.
+let lastTouchTime = 0;
+const isFromTouch = (event: MouseEvent) => {
+	if ((event as PointerEvent).pointerType === 'touch') return true;
+	return Date.now() - lastTouchTime < 1500;
+};
+
 const installContextMenuEvent = () => {
+	document.addEventListener('touchstart', () => { lastTouchTime = Date.now(); }, { capture: true, passive: true });
 	if (contextMenuInstalled) return;
 	contextMenuInstalled = true;
 	document.addEventListener('contextmenu', domEvent => {
 		const target = domEvent.target as Element;
+		// A long press on a phone, in text being edited, keeps the phone's own
+		// menu (select, copy, paste), which works better with a finger.
+		if (isFromTouch(domEvent) && isEditableElement(target)) return;
 		let claimed = false;
 		const event = { preventDefault: () => { claimed = true; } };
 		const params = {

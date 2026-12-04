@@ -131,6 +131,17 @@ The page starts Joplin's desktop screen with sample notes: four notebooks (one i
 
 Everything is kept in the browser, so it is still there after a reload. Nothing is sent anywhere.
 
+### On a phone
+
+On screens narrower than 640 pixels (`platform/app/phoneLayout.tsx`), the page shows one column at a time: the note list first, the notebooks and tags behind a back button at the top, and the note when one is tapped. It is the same screen, not a separate app: each of Joplin's three columns is made as wide as the phone, and the row slides to the one in use. On a wider screen the desktop layout comes back.
+
+- The phone's back button or gesture goes back a column (each column is a history entry, `#notebooks`, `#notes` or `#note`), and never past the app's own steps.
+- A long press on a notebook, tag or note opens Joplin's menu (on Android Chrome does this itself; on iPhones `platform/app/touchContextMenu.ts` does). In the editor, a long press keeps the phone's own select, copy and paste.
+- The screen fits above the on-screen keyboard, and text fields are 16 px so that phones don't zoom in on them.
+- The editor is shown without the preview beside it; the layout button switches to the preview.
+
+Joplin's list rows are sized for a mouse (about 30 px high), smaller than the 44 px usually recommended for fingers.
+
 ### What isn't included
 
 These features stay where Joplin puts them, and say they aren't available when used: sync, attachments, the Rich Text editor, editing a note in another app, opening a note in a new window, exporting, spell checker languages and the settings screen. Mermaid diagrams and ABC music notation show as code, because they need large extra scripts. Location tracking is off. The browser keeps a few shortcuts for itself (Ctrl+N, Ctrl+T and Ctrl+W in Chrome, for example).
@@ -162,6 +173,7 @@ Joplin files changed for the browser (each has a `Modified for notes-app` line):
 
 | File | Change |
 | --- | --- |
+| `gui/MainScreen.tsx` | Uses the width it is given rather than the window's, for the phone layout. |
 | `gui/NoteTextViewer.tsx` | Shows the viewer page as `srcdoc`. |
 | `gui/note-viewer/index.html` | Uses the stylesheets and scripts the build puts in the page. |
 | `gui/utils/loadScript.ts` | Skips scripts the build already bundles (the emoji picker). |

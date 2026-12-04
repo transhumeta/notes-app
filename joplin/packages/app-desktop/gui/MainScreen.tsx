@@ -1,4 +1,5 @@
 // Modified for notes-app on 2026-11-30 from Joplin d3e0bc8ffd06: removed the AI chat panel from the layout.
+// Modified for notes-app on 2026-12-04: the layout uses the width it is given rather than the window's (see rootLayoutSize).
 import * as React from 'react';
 import { Dispatch } from 'redux';
 import ResizableLayout, { RenderItemEvent } from './ResizableLayout/ResizableLayout';
@@ -342,7 +343,9 @@ class MainScreenComponent extends React.Component<Props, State> {
 
 	public rootLayoutSize() {
 		return {
-			width: window.innerWidth,
+			// notes-app: the width it is given (the window's width on the
+			// desktop), so that the phone layout can make it wider than the screen.
+			width: this.props.style?.width ?? window.innerWidth,
 			height: this.rowHeight(),
 		};
 	}

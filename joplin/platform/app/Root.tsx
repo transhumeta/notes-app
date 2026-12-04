@@ -2,7 +2,8 @@
 // app-desktop/gui/Root.tsx (AGPL-3.0-or-later). The same providers and
 // window-level dialogs around Joplin's MainScreen, without Electron's menu bar,
 // the screen navigator (settings, sync and login screens aren't part of the
-// browser version) or secondary windows.
+// browser version) or secondary windows. On a phone, the screen shows one
+// column at a time (see phoneLayout.tsx).
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { connect } from 'react-redux';
@@ -14,6 +15,7 @@ import MainScreen from '../../packages/app-desktop/gui/MainScreen';
 import StyleSheetContainer from '../../packages/app-desktop/gui/StyleSheets/StyleSheetContainer';
 import PopupNotificationProvider from '../../packages/app-desktop/gui/PopupNotification/PopupNotificationProvider';
 import WindowCommandsAndDialogs from '../../packages/app-desktop/gui/WindowCommandsAndDialogs/WindowCommandsAndDialogs';
+import { isPhoneWidth, PhoneScreen } from './phoneLayout';
 
 const GlobalStyle = createGlobalStyle`
 	* {
@@ -24,6 +26,25 @@ const GlobalStyle = createGlobalStyle`
 interface Props {
 	themeId: number;
 }
+
+// The height of the part of the page that can be seen. On a phone the
+// on-screen keyboard covers the bottom of the page without always making it
+// shorter, so the screen is made to fit above the keyboard.
+const useVisibleHeight = () => {
+	const [height, setHeight] = useState(() => window.visualViewport?.height ?? window.innerHeight);
+	useEffect(() => {
+		const viewport = window.visualViewport;
+		if (!viewport) return () => {};
+		const update = () => {
+			setHeight(Math.round(viewport.height));
+			// Browsers may scroll the page up to show the field being typed in.
+			if (window.scrollY) window.scrollTo(0, 0);
+		};
+		viewport.addEventListener('resize', update);
+		return () => viewport.removeEventListener('resize', update);
+	}, []);
+	return height;
+};
 
 // Joplin's Navigator gives the screen the size of its container.
 const useContainerSize = () => {
@@ -48,6 +69,12 @@ const useContainerSize = () => {
 const RootComponent = (props: Props) => {
 	const theme = themeStyle(props.themeId);
 	const { ref, size } = useContainerSize();
+	const visibleHeight = useVisibleHeight();
+	const isPhone = isPhoneWidth(size.width);
+
+	useEffect(() => {
+		document.documentElement.classList.toggle('nb-phone', isPhone);
+	}, [isPhone]);
 
 	return (
 		<StyleSheetManager disableVendorPrefixes>
@@ -56,8 +83,15 @@ const RootComponent = (props: Props) => {
 					<StyleSheetContainer/>
 					<GlobalStyle/>
 					<WindowCommandsAndDialogs windowId={defaultWindowId} />
-					<div ref={ref} className="nb-app-root" style={{ width: '100vw', height: '100vh' }}>
-						<MainScreen style={size} />
+					<div ref={ref} className="nb-app-root" style={{ width: '100vw', height: isPhone ? visibleHeight : '100vh' }}>
+						{isPhone ? (
+							<PhoneScreen
+								width={size.width}
+								height={size.height}
+								theme={theme}
+								renderScreen={style => <MainScreen style={style} />}
+							/>
+						) : <MainScreen style={size} />}
 					</div>
 				</PopupNotificationProvider>
 			</ThemeProvider>
