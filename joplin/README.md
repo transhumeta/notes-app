@@ -55,18 +55,20 @@ npm test            # Joplin's own tests for the editor and slug packages
 npm run build:app   # builds the full-screen demo (see below)
 npm run test:browser # builds it and runs the browser tests: editor demo, full screen on desktop and on a phone
 npm run build:pages # writes index.html, sw.js and assets/: what GitHub Pages serves at /notes-app/joplin/
+npm run publish:pages # builds those and commits them (two commits, see below); then: git push
 ```
 
 `test:browser` uses Playwright's Chromium (`npx playwright install chromium` once), or the Chrome at `CHROME_PATH`.
 
-**After changing anything the page uses, run `npm run build:pages` and commit `index.html`, `sw.js` and `assets/`**: GitHub Pages serves them as they are. The live page starts a new browser with the Welcome notebook only; the demo builds add three more sample notebooks.
+**After changing anything the page uses, commit your changes, run `npm run publish:pages`, then `git push`**: GitHub Pages serves the built files as they are. The live page starts a new browser with the Welcome notebook only; the demo builds add three more sample notebooks.
 
 The GitHub Pages build is split up so that it opens quickly on a slow connection, unlike the single-file demo (9 MB, 3.7 MB compressed):
 
 - `index.html` is 3 KB, so the loading screen shows at once.
 - The code is in pieces (`assets/`): what start-up needs (about 1.4 MB compressed), and what loads only when used: the Rich Text and legacy Markdown editors, programming-language support in the editor, the emoji picker, and the preview page.
 - The SQLite engine (`.wasm`, 0.4 MB compressed) and the fonts are files of their own, and code highlighting covers the 36 most common languages (`platform/renderer/highlightCommon.ts`).
-- `sw.js` keeps a copy of the start-up files in the browser. A first visit downloads about 2 MB; later visits open in about a second, also offline. The page says so on the first visit.
+- `sw.js` keeps a copy of the start-up files in the browser, saved once the app has started. A first visit downloads about 2 MB; later visits open in about a second, also offline. The page says so on the first visit.
+- **The files in `assets/` load from [jsDelivr](https://www.jsdelivr.com), with GitHub Pages as the fallback.** GitHub Pages can be very slow in some places: measured from the computer this was built for, it couldn't deliver a 1.7 MB file in 20 seconds, while jsDelivr took 2.4 seconds. jsDelivr serves the files of a public GitHub repository at a given commit, and a commit can't contain its own hash, so `publish:pages` commits twice: first `assets/`, then the page pointing to that commit on jsDelivr (`demo/app/publish-pages.mjs`). If the repository becomes private, jsDelivr can't serve it and the page falls back to GitHub Pages by itself.
 
 The split build uses JavaScript modules, which browsers don't run from a file: to try it locally, serve the folder with a web server. The tests accept a web address in place of a file: `node tests/browser/app.test.js http://localhost:8080/joplin/ <screenshot dir>` (build with `--pages --all-samples` for the sample notes they expect).
 

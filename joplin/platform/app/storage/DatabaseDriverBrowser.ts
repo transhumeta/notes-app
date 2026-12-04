@@ -70,7 +70,8 @@ export default class DatabaseDriverBrowser implements DatabaseDriver {
 
 		// Bytes when the build inlined the binary, otherwise its URL.
 		const wasm = typeof wasmBinary === 'string'
-			? { locateFile: () => new URL(`${process.env.NOTES_APP_ASSET_BASE || ''}${(wasmBinary as string).replace(/^\.\//, '')}`, document.baseURI).href }
+			// (notesAppAssetBase: where the GitHub Pages page loaded the app from.)
+			? { locateFile: () => new URL(`${(globalThis as { notesAppAssetBase?: string }).notesAppAssetBase ?? process.env.NOTES_APP_ASSET_BASE ?? ''}${(wasmBinary as string).replace(/^\.\//, '')}`, document.baseURI).href }
 			: { wasmBinary, locateFile: (path: string) => path };
 		this.sqlite3_ = await sqlite3InitModule({
 			...wasm,

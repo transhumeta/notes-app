@@ -9,6 +9,7 @@
     "build:app": "node demo/app/build.mjs --single",
     "build:app:dev": "node demo/app/build.mjs --dev",
     "build:pages": "node demo/app/build.mjs --pages",
+    "publish:pages": "node demo/app/publish-pages.mjs",
     "test": "jest",
     "test:browser": "node tests/browser/run.js"
   },
