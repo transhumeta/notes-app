@@ -52,11 +52,11 @@
 </div></div>
 <script>if (!navigator.serviceWorker || !navigator.serviceWorker.controller) document.querySelector('.nb-loading-note').hidden = false;</script>
 <div id="react-root"></div>
-<link rel="stylesheet" href="assets/app-G6GIVSCC.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/transhumeta/notes-app@7f008e91e378226b431bf270205709940eb04a64/joplin/assets/app-G6GIVSCC.css" onerror="this.onerror=null;this.href='assets/app-G6GIVSCC.css'">
 <script type="module">
 // Loads the app from the first of these places that answers. The app reads
 // notesAppAssetBase to find its other files (the SQLite binary).
-const bases = ["assets/"];
+const bases = ["https://cdn.jsdelivr.net/gh/transhumeta/notes-app@7f008e91e378226b431bf270205709940eb04a64/joplin/assets/","assets/"];
 for (const base of bases) {
 	try {
 		globalThis.notesAppAssetBase = base;

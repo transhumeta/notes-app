@@ -2,9 +2,9 @@
 // Keeps a copy of the Joplin page in the browser, so that it opens at once
 // after the first visit, also offline. Notes aren't stored here: they are in
 // the page's own database (IndexedDB).
-const CACHE = 'joplin-09a4f7c7c520';
+const CACHE = 'joplin-9cd70da5a8b4';
 // Where the page loads its files from (see index.html), in order.
-const BASES = ["assets/"];
+const BASES = ["https://cdn.jsdelivr.net/gh/transhumeta/notes-app@7f008e91e378226b431bf270205709940eb04a64/joplin/assets/","assets/"];
 const CORE_ASSETS = ["app-G6GIVSCC.css","sqlite3-URXJHUZK.wasm","app-Q5AAJH22.js","chunk-5PKVWDB2.js","chunk-5GA4NLWV.js","chunk-BAULWYWB.js","chunk-NOU4DMHK.js","chunk-TYBW7DIM.js","chunk-LAXRPI4P.js","chunk-OP7H4DX7.js","chunk-NOZCWX43.js","chunk-A2ZUJ6GS.js","chunk-JRGYHQY5.js","chunk-OF6CI3UA.js","chunk-K5RIAOMR.js","chunk-3BVS4VJ2.js","chunk-4JIWASK5.js","chunk-AWTDMS3G.js","chunk-APCIUNSD.js","icomoon-WVKTIZZ5.woff","fa-regular-400-4KZ2TXH3.woff2","fa-solid-900-MIABT3M5.woff2","Roboto-Regular-I5N2TZHC.woff2","Roboto-Medium-IV2TEAZM.woff2","Roboto-Bold-IRZJDKEM.woff2"];
 
 const assetUrl = (base, name) => new URL(base + name, self.registration.scope).href;
