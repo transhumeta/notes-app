@@ -30,7 +30,7 @@ This is the Joplin desktop screen running in a browser tab: Joplin's own sidebar
 - **Notes** are in the middle. Use the buttons above the list to add a note or a to-do, and the sort buttons to change the order.
 - **The editor** is on the right, with the preview next to it. The layout button at the top right, next to the date, shows the editor, the preview or both (Ctrl+L or Cmd+L does the same).
 
-Everything you write is kept in this browser (in its local storage for websites), so it is still here when you come back. Nothing is sent anywhere.
+Everything you write is kept in this browser (in its local storage for websites), so it is still here when you come back. Nothing is sent anywhere, which also means notes don't sync between your devices yet, and clearing this site's data in your browser deletes them.
 
 Try it: change this note, make a notebook, or tick an item in the list below.
 
@@ -61,10 +61,10 @@ You can write **bold**, *italic*, ~~struck out~~, \`inline code\` and [links](ht
 
 ## Tables
 
-| Notebook | Notes | Kept in |
-|----------|------:|---------|
-| Welcome  |     3 | This browser |
-| Projects |     2 | This browser |
+| Day     | Task           | Hours |
+|---------|----------------|------:|
+| Monday  | Plan the week  |     1 |
+| Tuesday | Write the notes |    3 |
 
 ## Code
 
@@ -200,10 +200,15 @@ const saveFolder = async (folder: SampleFolder, parentId: string, now: number) =
 	return saved;
 };
 
+// "all" for the demo; "welcome" (the GitHub Pages build, for everyday use)
+// starts with the Welcome notebook only.
+const sampleSet = process.env.NOTES_APP_SAMPLES === 'welcome' ? 'welcome' : 'all';
+
 export default async function addSampleNotes() {
 	const now = Date.now();
 	let welcomeId = '';
-	for (const folder of sampleFolders) {
+	const folders = sampleSet === 'welcome' ? sampleFolders.filter(f => f.title === 'Welcome') : sampleFolders;
+	for (const folder of folders) {
 		const saved = await saveFolder(folder, '', now);
 		if (folder.title === 'Welcome') welcomeId = saved.id;
 	}

@@ -8,7 +8,9 @@
     "build:editor-demo": "esbuild demo/editor/main.ts --bundle --minify --format=iife --target=es2020 --tsconfig=demo/editor/tsconfig.json --define:process.env.NODE_ENV='\"production\"' --legal-comments=linked --outfile=demo/editor/editor-demo.js",
     "build:app": "node demo/app/build.mjs --single",
     "build:app:dev": "node demo/app/build.mjs --dev",
-    "test": "jest"
+    "build:pages": "node demo/app/build.mjs --pages",
+    "test": "jest",
+    "test:browser": "node tests/browser/run.js"
   },
   "dependencies": {
     "@adobe/css-tools": "^4.5.0",
@@ -113,6 +115,7 @@
     "word-wrap": "^1.2.5"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@sqlite.org/sqlite-wasm": "^3.46.0-build2",
     "@types/fs-extra": "11.0.4",
     "@types/jest": "^29.5.14",

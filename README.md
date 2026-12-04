@@ -44,6 +44,14 @@ In **Settings** you can disconnect at any time:
 - **Disconnect from GitHub** keeps your notes on the device. If you reconnect to the same repository later, any changes made in the meantime are synced. If you connect a different repository, all the notes are uploaded there.
 - **Disconnect and remove notes from this device** also deletes the copy on the device. Your notes stay on GitHub.
 
+## The Joplin version (separate)
+
+**Open it:** https://transhumeta.github.io/notes-app/joplin/
+
+The `joplin/` folder holds a separate notes app: the desktop screen of [Joplin](https://joplinapp.org) (notebooks, tags, note list, Markdown editor with preview) running in the browser, with a one-column layout on phones, a deep dark mode and an Underline button. It has nothing to do with the app above. It keeps its notes in its own storage in the browser, and **it doesn't sync or back up yet**, so notes stay on the device you wrote them on.
+
+The code comes from Joplin and is licensed under the **AGPL-3.0** (see `joplin/LICENSE`). That licence applies to everything in `joplin/`. If code from that folder is ever used in the app above, the app must be under the AGPL too. See `joplin/README.md` for how it is put together, built and tested.
+
 ## Making changes to the app
 
 The app is plain HTML, CSS and JavaScript, with no build step.
@@ -61,6 +69,7 @@ The app is plain HTML, CSS and JavaScript, with no build step.
 | `js/vendor/qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 by Kazuhiko Arase (MIT), unmodified. Draws the phone setup QR code. |
 | `sw.js` | Service worker: offline copy of the app |
 | `manifest.webmanifest` | Name, icons and share target for installing |
+| `joplin/` | The separate Joplin version (see above). Its page, `joplin/index.html`, is built with `npm run build:pages` in that folder. |
 
 ### Tests
 

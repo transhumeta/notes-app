@@ -11,7 +11,7 @@ const SHOTS = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-app-shots-'));
 // The PWA test edits sw.js to simulate publishing an update, so it runs on a copy.
 function appCopy() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notes-app-copy-'));
-  const skip = new Set(['.git', 'node_modules', 'tests', 'tools']);
+  const skip = new Set(['.git', 'node_modules', 'tests', 'tools', 'joplin']);
   for (const name of fs.readdirSync(APP)) {
     if (!skip.has(name)) fs.cpSync(path.join(APP, name), path.join(dir, name), { recursive: true });
   }

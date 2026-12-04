@@ -53,7 +53,13 @@ npm install
 npm run typecheck   # all copied code and the browser layer, plus the editor demo against the shims
 npm test            # Joplin's own tests for the editor and slug packages
 npm run build:app   # builds the full-screen demo (see below)
+npm run test:browser # builds it and runs the browser tests: editor demo, full screen on desktop and on a phone
+npm run build:pages # writes index.html, the page GitHub Pages serves at /notes-app/joplin/
 ```
+
+`test:browser` uses Playwright's Chromium (`npx playwright install chromium` once), or the Chrome at `CHROME_PATH`.
+
+**After changing anything the page uses, run `npm run build:pages` and commit `index.html`**: GitHub Pages serves that file as it is. The live page starts a new browser with the Welcome notebook only; the demo builds add three more sample notebooks.
 
 `npm install` uses `.npmrc`, which skips install scripts (so Electron's binary isn't downloaded; only its types are needed) and accepts the same peer-dependency mismatches Joplin's yarn setup accepts. The type check uses Joplin's own compiler settings and covers every copied source file.
 

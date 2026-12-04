@@ -56,8 +56,24 @@ export const loadSnapshot = async (key: string): Promise<Uint8Array | null> => {
 	return value instanceof Uint8Array ? value : null;
 };
 
+// Asks the browser to keep this site's storage even when the device is low
+// on space (otherwise it may clear it). Browsers decide by themselves, for
+// example Chrome on Android for sites added to the home screen or used often.
+let persistRequested = false;
+const requestPersistentStorage = () => {
+	if (persistRequested) return;
+	persistRequested = true;
+	try {
+		void navigator.storage?.persist?.().catch(() => {});
+	} catch {
+		// Not available here.
+	}
+};
+
 export const saveSnapshot = async (key: string, bytes: Uint8Array) => {
-	return (await withStore('readwrite', store => store.put(bytes, key))) !== null;
+	const saved = (await withStore('readwrite', store => store.put(bytes, key))) !== null;
+	if (saved) requestPersistentStorage();
+	return saved;
 };
 
 export const deleteSnapshot = async (key: string) => {
