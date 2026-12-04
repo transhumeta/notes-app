@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Joplin, in the browser</title>
+<!--
+  Joplin's desktop screen running in a browser tab, from the notes-app
+  joplin-frontend branch. Joplin is copyright Laurent Cozic and contributors,
+  AGPL-3.0-or-later; see LEGAL.txt.
+-->
+<link rel="stylesheet" href="app.css">
+<style>
+	html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+	#nb-loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+		font: 15px/1.4 system-ui, sans-serif; color: #627184; background: #fff; }
+	body.nb-ready #nb-loading { display: none; }
+	/* Phones: one column at a time (platform/app/phoneLayout.tsx). */
+	.nb-phone-strip { display: flex; transition: transform 0.22s ease-out; will-change: transform; }
+	@media (prefers-reduced-motion: reduce) { .nb-phone-strip { transition: none; } }
+	.nb-phone-bar { font: 600 17px/1.2 Roboto, system-ui, sans-serif; }
+	.nb-phone-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+	.nb-phone-back { display: flex; align-items: center; gap: 8px; max-width: 50%; flex: none; min-height: 44px; padding: 0 10px;
+		border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 400; cursor: pointer; }
+	.nb-phone-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.nb-phone-back:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+	.nb-phone-icon-button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 6px; background: transparent;
+		color: inherit; font-size: 18px; cursor: pointer; }
+	.nb-phone-icon-button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+	/* Sidebar: Synchronise and the deep dark mode button side by side. */
+	.sidebar-bottom-buttons { display: flex; gap: 8px; align-items: stretch; }
+	.sidebar-bottom-sync { flex: 1; min-width: 0; }
+	.sidebar-bottom-sync > * { width: 100%; }
+	.sidebar-deep-dark-button { flex: none; }
+	/* Column resize handles: nothing to resize on a phone. */
+	.nb-phone .resizableLayoutItem div[style*="col-resize"] { display: none; }
+	/* A long press opens Joplin's menu instead of selecting the item's text. */
+	.nb-phone .sidebar, .nb-phone .note-list { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+	/* Text fields at 16px, so that phones don't zoom in when one is tapped. */
+	.nb-phone input, .nb-phone textarea { font-size: 16px !important; }
+	.nb-startup-error { margin: 24px; white-space: pre-wrap; font: 13px/1.5 ui-monospace, monospace; color: #a00; }
+</style>
+</head>
+<body>
+<div id="nb-loading">Opening your notes…</div>
+<div id="react-root"></div>
+<script src="app.js"></script>
+</body>
+</html>

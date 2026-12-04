@@ -2,7 +2,7 @@
    and syncs notes in the background when the connection comes back. */
 
 // Change this whenever you change ANY app file, or installed copies keep the old version.
-const VERSION = 'v8';
+const VERSION = 'v9';
 const CACHE = 'notes-shell-' + VERSION;
 const SHELL = [
   './',
@@ -50,6 +50,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // GitHub API calls go straight to the network
+  // The Joplin version in joplin/ is a separate page with its own storage, not part of this app.
+  const scopePath = new URL(self.registration.scope).pathname;
+  if (url.pathname === scopePath + 'joplin' || url.pathname.startsWith(scopePath + 'joplin/')) return;
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
