@@ -6,6 +6,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>Joplin, in the browser</title>
 <link rel="icon" href="data:,">
+<link rel="modulepreload" href="assets/app-JJYKT3K2.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-5PKVWDB2.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-5GA4NLWV.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-BAULWYWB.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-SHQ4QHXN.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-TYBW7DIM.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-LAXRPI4P.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-OP7H4DX7.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-NOZCWX43.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-A2ZUJ6GS.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-JRGYHQY5.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-OF6CI3UA.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-K5RIAOMR.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-3BVS4VJ2.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-4JIWASK5.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-AWTDMS3G.js" crossorigin>
+<link rel="modulepreload" href="assets/chunk-APCIUNSD.js" crossorigin>
+<link rel="preload" href="assets/fa-regular-400-4KZ2TXH3.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fa-solid-900-MIABT3M5.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/Roboto-Regular-I5N2TZHC.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/Roboto-Medium-IV2TEAZM.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/Roboto-Bold-IRZJDKEM.woff2" as="font" type="font/woff2" crossorigin>
 <!--
   Joplin's desktop screen running in a browser tab, from the notes-app
   joplin-frontend branch. Joplin is copyright Laurent Cozic and contributors,
@@ -52,15 +74,15 @@
 </div></div>
 <script>if (!navigator.serviceWorker || !navigator.serviceWorker.controller) document.querySelector('.nb-loading-note').hidden = false;</script>
 <div id="react-root"></div>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/transhumeta/notes-app@7f008e91e378226b431bf270205709940eb04a64/joplin/assets/app-G6GIVSCC.css" onerror="this.onerror=null;this.href='assets/app-G6GIVSCC.css'">
+<link rel="stylesheet" href="assets/app-G6GIVSCC.css">
 <script type="module">
 // Loads the app from the first of these places that answers. The app reads
 // notesAppAssetBase to find its other files (the SQLite binary).
-const bases = ["https://cdn.jsdelivr.net/gh/transhumeta/notes-app@7f008e91e378226b431bf270205709940eb04a64/joplin/assets/","assets/"];
+const bases = ["assets/"];
 for (const base of bases) {
 	try {
 		globalThis.notesAppAssetBase = base;
-		await import(new URL(base + "app-Q5AAJH22.js", document.baseURI).href);
+		await import(new URL(base + "app-JJYKT3K2.js", document.baseURI).href);
 		break;
 	} catch (error) {
 		console.warn('Could not load the app from', base, error);
