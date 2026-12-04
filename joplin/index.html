@@ -48,14 +48,38 @@
 <body>
 <div id="nb-loading"><div>
 <div class="nb-loading-title">Opening your notes…</div>
-<div class="nb-loading-note" hidden>The first visit downloads the app (about 2 MB), which can take a minute on a slow connection. After that it opens straight away, even offline.</div>
+<div class="nb-loading-note" hidden>The first visit downloads the app (about 2 MB). After that it opens straight away, even offline.</div>
 </div></div>
 <script>if (!navigator.serviceWorker || !navigator.serviceWorker.controller) document.querySelector('.nb-loading-note').hidden = false;</script>
 <div id="react-root"></div>
 <link rel="stylesheet" href="assets/app-G6GIVSCC.css">
-<script type="module" src="assets/app-Y23JLNLF.js"></script>
-<script>
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+<script type="module">
+// Loads the app from the first of these places that answers. The app reads
+// notesAppAssetBase to find its other files (the SQLite binary).
+const bases = ["assets/"];
+for (const base of bases) {
+	try {
+		globalThis.notesAppAssetBase = base;
+		await import(new URL(base + "app-Q5AAJH22.js", document.baseURI).href);
+		break;
+	} catch (error) {
+		console.warn('Could not load the app from', base, error);
+		if (base === bases[bases.length - 1]) {
+			document.getElementById('nb-loading').textContent = "The app couldn't load. Check your connection and reload the page.";
+		}
+	}
+}
+// The offline copy is saved once the app has started, so that it doesn't
+// compete with the first download.
+if ('serviceWorker' in navigator) {
+	const register = () => navigator.serviceWorker.register('sw.js').catch(() => {});
+	const observer = new MutationObserver(() => {
+		if (!document.body.classList.contains('nb-ready')) return;
+		observer.disconnect();
+		setTimeout(register, 2000);
+	});
+	observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+}
 </script>
 </body>
 </html>

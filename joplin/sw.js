@@ -2,11 +2,29 @@
 // Keeps a copy of the Joplin page in the browser, so that it opens at once
 // after the first visit, also offline. Notes aren't stored here: they are in
 // the page's own database (IndexedDB).
-const CACHE = 'joplin-1a915832d131';
-const CORE = ["./","assets/app-G6GIVSCC.css","assets/sqlite3-URXJHUZK.wasm","assets/app-Y23JLNLF.js","assets/chunk-5PKVWDB2.js","assets/chunk-5GA4NLWV.js","assets/chunk-BAULWYWB.js","assets/chunk-6EV4QO3W.js","assets/chunk-TYBW7DIM.js","assets/chunk-LAXRPI4P.js","assets/chunk-OP7H4DX7.js","assets/chunk-NOZCWX43.js","assets/chunk-A2ZUJ6GS.js","assets/chunk-JRGYHQY5.js","assets/chunk-OF6CI3UA.js","assets/chunk-K5RIAOMR.js","assets/chunk-3BVS4VJ2.js","assets/chunk-4JIWASK5.js","assets/chunk-AWTDMS3G.js","assets/chunk-APCIUNSD.js","assets/icomoon-WVKTIZZ5.woff","assets/fa-regular-400-4KZ2TXH3.woff2","assets/fa-solid-900-MIABT3M5.woff2","assets/Roboto-Regular-I5N2TZHC.woff2","assets/Roboto-Medium-IV2TEAZM.woff2","assets/Roboto-Bold-IRZJDKEM.woff2"];
+const CACHE = 'joplin-09a4f7c7c520';
+// Where the page loads its files from (see index.html), in order.
+const BASES = ["assets/"];
+const CORE_ASSETS = ["app-G6GIVSCC.css","sqlite3-URXJHUZK.wasm","app-Q5AAJH22.js","chunk-5PKVWDB2.js","chunk-5GA4NLWV.js","chunk-BAULWYWB.js","chunk-NOU4DMHK.js","chunk-TYBW7DIM.js","chunk-LAXRPI4P.js","chunk-OP7H4DX7.js","chunk-NOZCWX43.js","chunk-A2ZUJ6GS.js","chunk-JRGYHQY5.js","chunk-OF6CI3UA.js","chunk-K5RIAOMR.js","chunk-3BVS4VJ2.js","chunk-4JIWASK5.js","chunk-AWTDMS3G.js","chunk-APCIUNSD.js","icomoon-WVKTIZZ5.woff","fa-regular-400-4KZ2TXH3.woff2","fa-solid-900-MIABT3M5.woff2","Roboto-Regular-I5N2TZHC.woff2","Roboto-Medium-IV2TEAZM.woff2","Roboto-Bold-IRZJDKEM.woff2"];
+
+const assetUrl = (base, name) => new URL(base + name, self.registration.scope).href;
+const isAsset = url => BASES.some(base => url.startsWith(new URL(base, self.registration.scope).href));
 
 self.addEventListener('install', event => {
-	event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)).then(() => self.skipWaiting()));
+	event.waitUntil((async () => {
+		const cache = await caches.open(CACHE);
+		await cache.add('./');
+		// The files from the first place that has them all.
+		for (const base of BASES) {
+			try {
+				await cache.addAll(CORE_ASSETS.map(name => assetUrl(base, name)));
+				break;
+			} catch (error) {
+				// Try the next place.
+			}
+		}
+		await self.skipWaiting();
+	})());
 });
 
 self.addEventListener('activate', event => {
@@ -19,7 +37,9 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
 	const request = event.request;
-	if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+	if (request.method !== 'GET') return;
+	const sameOrigin = new URL(request.url).origin === self.location.origin;
+	if (!sameOrigin && !isAsset(request.url)) return;
 	event.respondWith((async () => {
 		const cache = await caches.open(CACHE);
 		if (request.mode === 'navigate') {
@@ -35,11 +55,11 @@ self.addEventListener('fetch', event => {
 			}
 			return update;
 		}
-		// assets/ files have their content's hash in their name, so a saved copy is always right.
+		// Asset files have their content's hash in their name, so a saved copy is always right.
 		const cached = await cache.match(request);
 		if (cached) return cached;
 		const response = await fetch(request);
-		if (response.ok && new URL(request.url).pathname.includes('/assets/')) void cache.put(request, response.clone());
+		if (response.ok && isAsset(request.url)) void cache.put(request, response.clone());
 		return response;
 	})());
 });
