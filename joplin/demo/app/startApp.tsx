@@ -41,6 +41,8 @@ const showStartupError = (error: Error) => {
 };
 
 const main = async () => {
+	// Timing marks (performance.getEntriesByType('mark')), to see where start-up time goes.
+	performance.mark('notes-app:app-code-loaded');
 	const app = new BrowserApplication();
 	await app.start({ seed: addSampleNotes });
 
@@ -58,6 +60,7 @@ const main = async () => {
 		</Provider>,
 	);
 	document.body.classList.add('nb-ready');
+	performance.mark('notes-app:ready');
 
 	onStorageUnavailable(() => {
 		void shim.showToast(_('This browser is not letting the page keep data here, so changes last until the page is closed.'), { type: ToastType.Info });

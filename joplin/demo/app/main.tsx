@@ -6,6 +6,7 @@
 import '../../platform/app/installStorageFallback';
 import '../../packages/app-desktop/utils/initReact';
 
+performance.mark('notes-app:entry-start');
 void import('./startApp').then(module => module.default(), (error: Error) => {
 	console.error(error);
 	const message = document.createElement('pre');

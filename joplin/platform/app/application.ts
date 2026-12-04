@@ -135,13 +135,16 @@ export default class BrowserApplication {
 		this.driver_ = new DatabaseDriverBrowser({ persist: options.persist !== false });
 		this.database_ = new JoplinDatabase(this.driver_);
 		this.database_.setLogger(globalLogger);
+		performance.mark('notes-app:db-open-start');
 		await this.database_.open({ name: 'joplin' });
+		performance.mark('notes-app:db-open-done');
 		BaseModel.setDb(this.database_);
 		reg.setDb(this.database_);
 
 		KeychainService.instance().enabled = false;
 		Setting.setKeychainService(KeychainService.instance());
 		await Setting.load();
+		performance.mark('notes-app:settings-loaded');
 
 		// From BaseApplication.start().
 		if (Setting.value('firstStart')) {
@@ -180,6 +183,7 @@ export default class BrowserApplication {
 			await options.seed();
 		}
 		await SearchEngine.instance().syncTables();
+		performance.mark('notes-app:search-synced');
 
 		this.initRedux();
 
@@ -198,6 +202,7 @@ export default class BrowserApplication {
 		this.dispatch({ type: 'TAG_UPDATE_ALL', items: await Tag.allWithNotes() });
 
 		await this.sendInitialSelection();
+		performance.mark('notes-app:selection-sent');
 
 		// From app-desktop/gui/Root.tsx initialize().
 		this.dispatch({ type: 'EDITOR_CODE_VIEW_CHANGE', value: Setting.value('editor.codeView') });
