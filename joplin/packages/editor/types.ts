@@ -1,3 +1,4 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: added an Underline command (++text++), like Bold.
 import type { Theme } from '@joplin/lib/themes/type';
 import type { EditorEvent } from './events';
 
@@ -12,6 +13,7 @@ export enum EditorCommandType {
 	// Formatting editor commands
 	ToggleBolded = 'textBold',
 	ToggleItalicized = 'textItalic',
+	ToggleUnderlined = 'textUnderline',
 	ToggleCode = 'textCode',
 	ToggleMath = 'textMath',
 	ToggleComment = 'toggleComment',

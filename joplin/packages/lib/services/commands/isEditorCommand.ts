@@ -1,3 +1,4 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: added an Underline command (++text++), like Bold.
 // Editor commands will focus the editor after they're executed
 export default function isEditorCommand(commandName: string) {
 	if (!commandName) return false;
@@ -13,6 +14,7 @@ export default function isEditorCommand(commandName: string) {
         commandName === 'textSelectAll' ||
         commandName === 'textBold' ||
         commandName === 'textItalic' ||
+        commandName === 'textUnderline' ||
         commandName === 'textCode' ||
         commandName === 'attachFile' ||
         commandName === 'textNumberedList' ||

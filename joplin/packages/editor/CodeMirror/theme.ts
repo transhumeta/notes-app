@@ -1,3 +1,4 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: underlines ++insert++ (Underline) text.
 //
 // Create a set of Extensions that provide syntax highlighting.
 //
@@ -9,6 +10,7 @@ import { EditorView } from '@codemirror/view';
 import { Extension } from '@codemirror/state';
 
 import { inlineMathTag, mathTag } from './extensions/markdownMathExtension';
+import { insertTag } from './extensions/markdownHighlightExtension';
 import { EditorTheme } from '../types';
 
 // For an example on how to customize the theme, see:
@@ -255,6 +257,10 @@ const createTheme = (theme: EditorTheme): Extension[] => {
 		{
 			tag: tags.emphasis,
 			fontStyle: 'italic',
+		},
+		{
+			tag: insertTag,
+			textDecoration: 'underline',
 		},
 		{
 			tag: tags.list,

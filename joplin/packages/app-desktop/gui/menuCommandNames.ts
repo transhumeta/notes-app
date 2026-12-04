@@ -1,4 +1,5 @@
 // Modified for notes-app on 2026-11-30 from Joplin d3e0bc8ffd06: removed the AI chat command.
+// Modified for notes-app on 2026-12-04: added an Underline command (++text++), like Bold.
 export default function() {
 	return [
 		'attachFile',
@@ -33,6 +34,7 @@ export default function() {
 		'textCopy',
 		'textCut',
 		'textItalic',
+		'textUnderline',
 		'textLink',
 		'textPaste',
 		'textSelectAll',

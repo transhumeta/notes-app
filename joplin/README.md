@@ -128,6 +128,8 @@ The page starts Joplin's desktop screen with sample notes: four notebooks (one i
 - notes and to-dos: create, tick, rename, move (also by dragging onto a notebook), duplicate, tag, delete and restore from the Trash
 - the Markdown editor with the preview beside it, as in Joplin: maths (KaTeX), highlighted code, tables, checkboxes you can tick in the preview, and scrolling kept in step
 - Joplin's toolbar, context menus, dialogs and keyboard shortcuts
+- **Underline**: a toolbar button (after Italic) and Ctrl+U / Cmd+U, like ColorNote's text formatting. It wraps or unwraps the selection in `++…++`, Joplin's underline ("insert") syntax, which the editor and the preview show underlined. The browser version turns that syntax on, since it has no settings screen.
+- **Deep dark mode**, like ColorNote's dark theme: the moon button next to Synchronise (on a phone, at the top right) switches between Joplin's Light theme and an all-black version of its OLED Dark theme.
 
 Everything is kept in the browser, so it is still there after a reload. Nothing is sent anywhere.
 
@@ -174,6 +176,9 @@ Joplin files changed for the browser (each has a `Modified for notes-app` line):
 | File | Change |
 | --- | --- |
 | `gui/MainScreen.tsx` | Uses the width it is given rather than the window's, for the phone layout. |
+| `gui/Sidebar/Sidebar.tsx` | Deep dark mode button next to Synchronise. |
+| `lib/themes/oledDark.ts` | Black sidebar, note list and toolbars too (Joplin's version keeps them dark grey). |
+| Underline: `editor/types.ts`, `editor/CodeMirror/editorCommands/*`, `editor/CodeMirror/theme.ts`, `editor/ProseMirror/commands/commands.ts`, `gui/NoteEditor/editorCommandDeclarations.ts`, `gui/NoteEditor/NoteBody/CodeMirror/Toolbar.tsx`, `gui/menuCommandNames.ts`, `lib/services/KeymapService.ts`, `lib/services/commands/isEditorCommand.ts` | An Underline command, added the same way as Bold. |
 | `gui/NoteTextViewer.tsx` | Shows the viewer page as `srcdoc`. |
 | `gui/note-viewer/index.html` | Uses the stylesheets and scripts the build puts in the page. |
 | `gui/utils/loadScript.ts` | Skips scripts the build already bundles (the emoji picker). |

@@ -20,11 +20,18 @@
 	@media (prefers-reduced-motion: reduce) { .nb-phone-strip { transition: none; } }
 	.nb-phone-bar { font: 600 17px/1.2 Roboto, system-ui, sans-serif; }
 	.nb-phone-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
-	.nb-phone-back { display: flex; align-items: center; gap: 8px; max-width: 60%; min-height: 44px; padding: 0 10px;
+	.nb-phone-back { display: flex; align-items: center; gap: 8px; max-width: 50%; flex: none; min-height: 44px; padding: 0 10px;
 		border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 400; cursor: pointer; }
 	.nb-phone-back span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.nb-phone-back:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-	.nb-phone-back + .nb-phone-title { display: none; }
+	.nb-phone-icon-button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 6px; background: transparent;
+		color: inherit; font-size: 18px; cursor: pointer; }
+	.nb-phone-icon-button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+	/* Sidebar: Synchronise and the deep dark mode button side by side. */
+	.sidebar-bottom-buttons { display: flex; gap: 8px; align-items: stretch; }
+	.sidebar-bottom-sync { flex: 1; min-width: 0; }
+	.sidebar-bottom-sync > * { width: 100%; }
+	.sidebar-deep-dark-button { flex: none; }
 	/* Column resize handles: nothing to resize on a phone. */
 	.nb-phone .resizableLayoutItem div[style*="col-resize"] { display: none; }
 	/* A long press opens Joplin's menu instead of selecting the item's text. */

@@ -1,3 +1,4 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: lists the Underline command (not supported here).
 import { Command, EditorState, TextSelection, Transaction } from 'prosemirror-state';
 import { EditorCommandType } from '../../types';
 import { redo, undo } from 'prosemirror-history';
@@ -122,6 +123,8 @@ const commands: Record<EditorCommandType, ExtendedCommand|null> = {
 	[EditorCommandType.Focus]: focusEditor,
 	[EditorCommandType.ToggleBolded]: toggleMark(schema.marks.strong),
 	[EditorCommandType.ToggleItalicized]: toggleMark(schema.marks.emphasis),
+	// The rich text editor has no underline mark.
+	[EditorCommandType.ToggleUnderlined]: null,
 	[EditorCommandType.ToggleCode]: toggleCode,
 	[EditorCommandType.ToggleMath]: (state, dispatch, view) => {
 		const inlineNodeType = schema.nodes.joplinEditableInline;

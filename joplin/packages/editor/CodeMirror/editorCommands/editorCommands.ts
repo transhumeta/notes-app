@@ -1,3 +1,4 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: added an Underline command (++text++), like Bold.
 import { EditorView } from '@codemirror/view';
 import { EditorCommandType, ListType } from '../../types';
 import { undo, redo, selectAll, indentSelection, cursorDocStart, cursorDocEnd, cursorLineStart, cursorLineEnd, deleteToLineStart, deleteToLineEnd, undoSelection, redoSelection, cursorPageDown, cursorPageUp, cursorCharRight, cursorCharLeft, insertNewlineAndIndent, cursorLineDown, cursorLineUp, toggleComment, deleteLine, moveLineUp, moveLineDown } from '@codemirror/commands';
@@ -5,7 +6,7 @@ import {
 	decreaseIndent, increaseIndent,
 	insertHorizontalRule,
 	toggleBlockQuote, toggleBolded, toggleCode,
-	toggleHeaderLevel, toggleItalicized,
+	toggleHeaderLevel, toggleItalicized, toggleUnderlined,
 	toggleList, toggleMath,
 } from './markdownCommands';
 import duplicateLine from './duplicateLine';
@@ -32,6 +33,7 @@ const editorCommands: Record<EditorCommandType, EditorCommandFunction> = {
 
 	[EditorCommandType.ToggleBolded]: toggleBolded,
 	[EditorCommandType.ToggleItalicized]: toggleItalicized,
+	[EditorCommandType.ToggleUnderlined]: toggleUnderlined,
 	[EditorCommandType.ToggleCode]: toggleCode,
 	[EditorCommandType.ToggleMath]: toggleMath,
 	[EditorCommandType.ToggleComment]: toggleComment,

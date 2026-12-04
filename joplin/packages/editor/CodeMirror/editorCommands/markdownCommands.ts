@@ -1,3 +1,4 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: added an Underline command (++text++), like Bold.
 // CodeMirror 6 commands that modify markdown formatting (e.g. toggleBold).
 
 import { EditorView, Command } from '@codemirror/view';
@@ -18,6 +19,15 @@ import toggleSelectedLinesStartWith from '../utils/formatting/toggleSelectedLine
 
 export const toggleBolded: Command = (view: EditorView): boolean => {
 	const spec = RegionSpec.of({ template: '**', nodeName: 'StrongEmphasis' });
+	const changes = toggleInlineFormatGlobally(view.state, spec);
+
+	view.dispatch(changes);
+	return true;
+};
+
+// Underline: Joplin's ++insert++ syntax, shown underlined.
+export const toggleUnderlined: Command = (view: EditorView): boolean => {
+	const spec = RegionSpec.of({ template: '++', nodeName: 'Insert' });
 	const changes = toggleInlineFormatGlobally(view.state, spec);
 
 	view.dispatch(changes);

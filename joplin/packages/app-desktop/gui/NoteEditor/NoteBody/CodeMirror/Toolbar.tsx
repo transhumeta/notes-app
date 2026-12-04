@@ -1,3 +1,4 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: added the Underline button after Italic.
 import * as React from 'react';
 import CommandService from '@joplin/lib/services/CommandService';
 import ToolbarBase from '../../../ToolbarBase';
@@ -56,6 +57,7 @@ const mapStateToProps = (state: AppState, connectProps: ConnectProps) => {
 		'-',
 		'textBold',
 		'textItalic',
+		'textUnderline',
 		'-',
 		'textLink',
 		'linkToNote',

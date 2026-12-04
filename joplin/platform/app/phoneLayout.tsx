@@ -16,6 +16,8 @@ import { LayoutItem } from '../../packages/app-desktop/gui/ResizableLayout/utils
 import setLayoutItemProps from '../../packages/app-desktop/gui/ResizableLayout/utils/setLayoutItemProps';
 import layoutItemProp from '../../packages/app-desktop/gui/ResizableLayout/utils/layoutItemProp';
 import { Theme } from '@joplin/lib/themes/type';
+import CommandService from '@joplin/lib/services/CommandService';
+import Setting from '@joplin/lib/models/Setting';
 
 // Below this width the screen shows one column at a time.
 export const phoneMaxWidth = 640;
@@ -164,6 +166,7 @@ export const PhoneScreen = (props: Props) => {
 	const mainLayout = useSelector((state: AppState) => state.mainLayout);
 	const noteVisiblePanes = useSelector((state: AppState) => state.noteVisiblePanes);
 	const parentTitle = useNotesParentTitle();
+	const isDeepDark = useSelector((state: AppState) => state.settings.theme === Setting.THEME_OLED_DARK);
 
 	// Keep Joplin's layout in its phone form while this screen is shown, and
 	// put the desktop layout back afterwards.
@@ -207,6 +210,16 @@ export const PhoneScreen = (props: Props) => {
 					</button>
 				) : null}
 				<span className="nb-phone-title" aria-live="polite">{title}</span>
+				<button
+					type="button"
+					className="nb-phone-icon-button"
+					onClick={() => { void CommandService.instance().execute('toggleDeepDarkMode'); }}
+					aria-label={isDeepDark ? _('Turn off deep dark mode') : _('Turn on deep dark mode')}
+					aria-pressed={isDeepDark}
+					title={isDeepDark ? _('Turn off deep dark mode') : _('Turn on deep dark mode')}
+				>
+					<i className={isDeepDark ? 'fas fa-sun' : 'fas fa-moon'} aria-hidden="true" />
+				</button>
 			</div>
 			{/* "clip" rather than "hidden": a hidden overflow can still be
 			    scrolled by the browser, to show a field that gets focus, which

@@ -1,3 +1,4 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: added an Underline command (++text++), like Bold.
 import { CommandDeclaration } from '@joplin/lib/services/CommandService';
 import { _ } from '@joplin/lib/locale';
 import { joplinCommandToTinyMceCommands } from './NoteBody/TinyMCE/utils/joplinCommandToTinyMceCommands';
@@ -76,6 +77,11 @@ const declarations: CommandDeclaration[] = [
 		name: 'textItalic',
 		label: () => _('Italic'),
 		iconName: 'icon-italic',
+	},
+	{
+		name: 'textUnderline',
+		label: () => _('Underline'),
+		iconName: 'fas fa-underline',
 	},
 	{
 		name: 'textLink',

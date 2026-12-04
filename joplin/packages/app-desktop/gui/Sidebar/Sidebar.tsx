@@ -1,6 +1,7 @@
+// Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: adds a deep dark mode button next to Synchronise.
 import * as React from 'react';
 import { StyledSyncReportText, StyledSyncReport, StyledSynchronizeButton, StyledRoot } from './styles';
-import { ButtonLevel } from '../Button/Button';
+import Button, { ButtonLevel } from '../Button/Button';
 import CommandService from '@joplin/lib/services/CommandService';
 import Synchronizer, { type ProgressReport } from '@joplin/lib/Synchronizer';
 import Setting from '@joplin/lib/models/Setting';
@@ -76,6 +77,24 @@ const SidebarComponent = (props: Props) => {
 
 	const syncButton = renderSynchronizeButton(props.syncStarted ? 'cancel' : 'sync');
 
+	const isDeepDark = props.themeId === Setting.THEME_OLED_DARK;
+	const deepDarkLabel = isDeepDark ? _('Turn off deep dark mode') : _('Turn on deep dark mode');
+	const deepDarkButton = (
+		<Button
+			level={ButtonLevel.SidebarSecondary}
+			className='sidebar-deep-dark-button'
+			iconName={isDeepDark ? 'fas fa-sun' : 'fas fa-moon'}
+			iconLabel={deepDarkLabel}
+			tooltip={deepDarkLabel}
+			iconOnly
+			isSquare
+			aria-pressed={isDeepDark}
+			onClick={() => {
+				void CommandService.instance().execute('toggleDeepDarkMode');
+			}}
+		/>
+	);
+
 	const hasSyncReport = syncReportText.length > 0;
 
 	const syncReportComp = !hasSyncReport || !props.syncReportIsVisible ? null : (
@@ -103,7 +122,10 @@ const SidebarComponent = (props: Props) => {
 			<div style={{ flex: 0, padding: theme.mainPadding }}>
 				{syncReportToggle}
 				{syncReportComp}
-				{syncButton}
+				<div className='sidebar-bottom-buttons'>
+					<div className='sidebar-bottom-sync'>{syncButton}</div>
+					{deepDarkButton}
+				</div>
 			</div>
 		</StyledRoot>
 	);

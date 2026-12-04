@@ -1,4 +1,5 @@
 // Modified for notes-app on 2026-11-30 from Joplin d3e0bc8ffd06: removed the AI chat keyboard shortcuts.
+// Modified for notes-app on 2026-12-04: Ctrl+U / Cmd+U for Underline.
 import eventManager, { EventListenerCallback, EventName } from '../eventManager';
 import shim from '../shim';
 import { _ } from '../locale';
@@ -37,6 +38,7 @@ const defaultKeymapItems = {
 		{ accelerator: 'Cmd+A', command: 'textSelectAll' },
 		{ accelerator: 'Cmd+B', command: 'textBold' },
 		{ accelerator: 'Cmd+I', command: 'textItalic' },
+		{ accelerator: 'Cmd+U', command: 'textUnderline' },
 		{ accelerator: 'Cmd+K', command: 'textLink' },
 		{ accelerator: 'Cmd+`', command: 'textCode' },
 		{ accelerator: 'Option+Cmd+-', command: 'textBulletedList' },
@@ -91,6 +93,7 @@ const defaultKeymapItems = {
 		{ accelerator: 'Ctrl+A', command: 'textSelectAll' },
 		{ accelerator: 'Ctrl+B', command: 'textBold' },
 		{ accelerator: 'Ctrl+I', command: 'textItalic' },
+		{ accelerator: 'Ctrl+U', command: 'textUnderline' },
 		{ accelerator: 'Ctrl+K', command: 'textLink' },
 		{ accelerator: 'Ctrl+`', command: 'textCode' },
 		{ accelerator: 'Ctrl+Alt+-', command: 'textBulletedList' },

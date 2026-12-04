@@ -158,6 +158,10 @@ export default class BrowserApplication {
 			await Setting.applyMigrations();
 		}
 		Setting.setValue('db.fuzzySearchEnabled', 0);
+		// Underline (the editor's Underline button) is Joplin's ++insert++
+		// syntax, an option in Joplin's settings. The browser version has no
+		// settings screen, so it is always on.
+		Setting.setValue('markdown.plugin.insert', true);
 
 		setLocale(Setting.value('locale'));
 		this.applyDateFormats();
@@ -181,6 +185,7 @@ export default class BrowserApplication {
 
 		this.replaceDesktopOnlyCommands();
 		initializeCommandService(this.store_, false);
+		this.registerBrowserCommands();
 		// Like Joplin desktop: only commands that appear in the menu can have shortcuts.
 		KeymapService.instance().initialize(menuCommandNames());
 		PerFolderSortOrderService.initialize();
@@ -233,6 +238,26 @@ export default class BrowserApplication {
 				},
 			}, allowMultiple);
 		};
+	}
+
+	// Commands that only the browser version has.
+	private registerBrowserCommands() {
+		const commandService = CommandService.instance();
+
+		// Deep dark mode, as in ColorNote: switches between Joplin's Light
+		// theme and its all-black OLED Dark theme.
+		commandService.registerDeclaration({
+			name: 'toggleDeepDarkMode',
+			label: () => _('Deep dark mode'),
+			iconName: 'fas fa-moon',
+		});
+		commandService.registerRuntime('toggleDeepDarkMode', {
+			execute: async () => {
+				const isDeepDark = Setting.value('theme') === Setting.THEME_OLED_DARK;
+				Setting.setValue('themeAutoDetect', false);
+				Setting.setValue('theme', isDeepDark ? Setting.THEME_LIGHT : Setting.THEME_OLED_DARK);
+			},
+		});
 	}
 
 	private applyDateFormats() {
