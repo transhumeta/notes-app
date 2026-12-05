@@ -2,7 +2,7 @@
 // Keeps a copy of the app in the browser, so that it opens at once after the
 // first visit, also offline. Notes aren't stored here: they are in the app's
 // own database (IndexedDB).
-const CACHE = 'app-3a8827bedb30';
+const CACHE = 'app-52a8e33a2f08';
 // Older copies to remove: earlier builds, the first app when it was at this
 // address (now in classic/, with its own service worker and copy), and this
 // app when it was at joplin/.
@@ -10,8 +10,8 @@ const OLD_CACHES = ['app-', 'notes-shell-', 'joplin-'];
 // Folders that are separate pages with their own service workers.
 const OTHER_PAGES = ['classic/', 'joplin/'];
 // Where the page loads its files from (see index.html), in order.
-const BASES = ["https://cdn.jsdelivr.net/gh/transhumeta/notes-app@22ee4d8aa325d5ae79de35cc22ff7d88062c1916/assets/","assets/"];
-const CORE_ASSETS = ["app-G6GIVSCC.css","sqlite3-URXJHUZK.wasm","app-GP6W7HXC.js","chunk-5PKVWDB2.js","chunk-5GA4NLWV.js","chunk-BAULWYWB.js","icomoon-WVKTIZZ5.woff","fa-regular-400-4KZ2TXH3.woff2","fa-solid-900-MIABT3M5.woff2","Roboto-Regular-I5N2TZHC.woff2","Roboto-Medium-IV2TEAZM.woff2","Roboto-Bold-IRZJDKEM.woff2"];
+const BASES = ["assets/"];
+const CORE_ASSETS = ["app-G6GIVSCC.css","sqlite3-URXJHUZK.wasm","app-MQFU4WVE.js","chunk-5PKVWDB2.js","chunk-5GA4NLWV.js","chunk-BAULWYWB.js","icomoon-WVKTIZZ5.woff","fa-regular-400-4KZ2TXH3.woff2","fa-solid-900-MIABT3M5.woff2","Roboto-Regular-I5N2TZHC.woff2","Roboto-Medium-IV2TEAZM.woff2","Roboto-Bold-IRZJDKEM.woff2"];
 
 const assetUrl = (base, name) => new URL(base + name, self.registration.scope).href;
 const isAsset = url => BASES.some(base => url.startsWith(new URL(base, self.registration.scope).href));
