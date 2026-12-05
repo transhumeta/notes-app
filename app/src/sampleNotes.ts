@@ -24,6 +24,25 @@ interface SampleFolder {
 
 const startHere = `# Start here
 
+This is the Joplin desktop screen running in a browser tab: Joplin's own sidebar, note list and editor, with the parts that need a desktop computer (encryption, plugins, attachments) left out.
+
+- **Notebooks and tags** are on the left. Right-click one for more options, or drag notes onto it.
+- **Notes** are in the middle. Use the buttons above the list to add a note or a to-do, and the sort buttons to change the order.
+- **The editor** is on the right, with the preview next to it. The layout button at the top right, next to the date, shows the editor, the preview or both (Ctrl+L or Cmd+L does the same).
+
+Everything you write is kept in this browser first, so it is still here when you come back, even offline. Press **Synchronise** at the bottom left to back up your notes to your own private GitHub repository and sync them between your devices.
+
+Try it: change this note, make a notebook, or tick an item in the list below.
+
+- [x] Open the demo
+- [ ] Write a note
+- [ ] Tag it
+`;
+
+// The text before backup to GitHub, so that unchanged copies of it are
+// still recognised as samples (isUnchangedSample).
+const startHereBefore20261205 = `# Start here
+
 This is the Joplin desktop screen running in a browser tab: Joplin's own sidebar, note list and editor, with the parts that need a desktop computer (sync, encryption, plugins, attachments) left out.
 
 - **Notebooks and tags** are on the left. Right-click one for more options, or drag notes onto it.
@@ -216,3 +235,18 @@ export default async function addSampleNotes() {
 	Setting.setValue('activeFolderId', welcomeId);
 	Setting.setValue('noteVisiblePanes', ['editor', 'viewer']);
 }
+
+// The sample notes as they are when added. Unchanged ones aren't backed up
+// to GitHub: every new browser has its own copy.
+const sampleKeys = (() => {
+	const keys = new Set<string>();
+	const visit = (folder: SampleFolder) => {
+		for (const note of folder.notes) keys.add(`${note.title}\n${note.body}`);
+		for (const child of folder.children ?? []) visit(child);
+	};
+	sampleFolders.forEach(visit);
+	keys.add(`Start here\n${startHereBefore20261205}`);
+	return keys;
+})();
+
+export const isUnchangedSample = (title: string, body: string) => sampleKeys.has(`${title}\n${body}`);

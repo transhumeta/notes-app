@@ -2,7 +2,7 @@
    and syncs notes in the background when the connection comes back. */
 
 // Change this whenever you change ANY app file, or installed copies keep the old version.
-const VERSION = 'v10';
+const VERSION = 'v11';
 // 'classic-': since v10 the app lives in classic/ (v9 and earlier, at the top
 // of the site, used 'notes-shell-').
 const CACHE = 'classic-shell-' + VERSION;

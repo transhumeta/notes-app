@@ -44,7 +44,7 @@ const titles = (ws) => run(ws, "[...document.querySelectorAll('.note-title')].ma
   console.log('phone app version:', await version(page.webSocketDebuggerUrl));
 
   // 1. Update to the published version (same as tapping Reload on the banner).
-  for (let i = 0; i < 20 && (await version(page.webSocketDebuggerUrl)) !== 'classic-shell-v10'; i++) {
+  for (let i = 0; i < 20 && (await version(page.webSocketDebuggerUrl)) !== 'classic-shell-v11'; i++) {
     await run(page.webSocketDebuggerUrl, "navigator.serviceWorker.getRegistration().then((r) => r && r.update())");
     await sleep(2000);
     const banner = await run(page.webSocketDebuggerUrl, "!document.getElementById('update-banner').hidden");

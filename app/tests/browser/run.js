@@ -23,6 +23,10 @@ for (const [name, file, page] of suites) {
 	console.log(`\n=== ${name}`);
 	if (run([path.join(__dirname, file), path.join(root, page), shots]) !== 0) failed++;
 }
+// Backup and sync to GitHub, with a fake GitHub (builds its own copy of the site).
+console.log('\n=== sync with GitHub');
+if (run([path.join(__dirname, 'sync.test.js'), shots]) !== 0) failed++;
+
 console.log(`\nScreenshots: ${shots}`);
 console.log(failed ? `${failed} suite(s) FAILED` : 'All browser suites passed.');
 process.exit(failed ? 1 : 0);

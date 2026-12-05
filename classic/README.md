@@ -1,6 +1,8 @@
 # Notes (classic)
 
-**Retired.** This was the first Notes app. The main app is now at https://transhumeta.github.io/notes-app/ (the `app/` folder). This one stays at the address below, unchanged, so that the notes written in it, and its GitHub sync, keep working. It gets no new features.
+**Retired.** This was the first Notes app. The main app is now at https://transhumeta.github.io/notes-app/ (the `app/` folder). This one stays at the address below, and gets no new features.
+
+The main app uses this app's GitHub sync (`js/db.js`, `js/github.js`, `js/merge.js`, `js/sync.js`) and its connection: the two apps share the notes on a device, and GitHub is connected here (**Set up sync**). Notes written in the main app can start with a header (notebook, tags, to-do; see the main README); this app leaves it out of titles and snippets, and shows it in the note's text.
 
 A small notes app that works offline, with optional backup and sync to your own **private** GitHub repository. You can install it on Windows, macOS or Linux (Chrome or Edge) and on Android (Chrome).
 

@@ -3,7 +3,7 @@
 // shims/, so these tests also check that the shims behave like Joplin's.
 module.exports = {
 	testEnvironment: 'jsdom',
-	roots: ['<rootDir>/packages/editor', '<rootDir>/packages/fork-uslug'],
+	roots: ['<rootDir>/packages/editor', '<rootDir>/packages/fork-uslug', '<rootDir>/src/sync'],
 	testMatch: ['**/*.test.ts'],
 	moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json'],
 	transform: {

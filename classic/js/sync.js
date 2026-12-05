@@ -33,8 +33,18 @@
   }
 
   /* ---------- note helpers ---------- */
+  /* The main app (since December 2026) may start a note with a header (YAML front
+     matter: notebook, tags, to-do). It isn't part of the title or the snippet. */
+  function stripHeader(content) {
+    const text = String(content || '');
+    if (!text.startsWith('---\n')) return text;
+    const end = text.indexOf('\n---', 3);
+    if (end < 0 || (end + 4 < text.length && text[end + 4] !== '\n')) return text;
+    return text.slice(end + 5);
+  }
+
   function titleOf(content) {
-    const first = String(content || '').split('\n').find((line) => line.trim()) || '';
+    const first = stripHeader(content).split('\n').find((line) => line.trim()) || '';
     return first.replace(/^\s*#{1,6}\s+/, '').trim().slice(0, 80) || 'Untitled';
   }
 
@@ -332,5 +342,5 @@
   /* Run fn while no sync can start (used when connecting or disconnecting). */
   const exclusive = (fn) => withLock(fn);
 
-  root.NotesSync = { run, check, cancel, exclusive, on, broadcast, titleOf, newId };
+  root.NotesSync = { run, check, cancel, exclusive, on, broadcast, titleOf, newId, stripHeader };
 })(self);

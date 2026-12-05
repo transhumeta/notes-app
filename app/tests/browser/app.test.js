@@ -199,7 +199,9 @@ const check = (name, ok, detail = '') => {
 	// 12. Features left out explain themselves
 	await page.click('.sidebar-sync-button');
 	await page.waitForTimeout(800);
-	check('Synchronise explains that sync is not included', (await popupText()).includes('Sync between devices is not part of the browser version'));
+	check('Synchronise offers to connect GitHub when it isn\'t connected', (await popupText()).includes('Back up your notes to a private GitHub repository'));
+	await page.click('button:has-text("Cancel")');
+	await page.waitForTimeout(300);
 
 	// 13. Everything is still there after a reload
 	await page.waitForTimeout(1500);

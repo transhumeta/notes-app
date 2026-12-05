@@ -5,6 +5,7 @@ This folder is the notes app at https://transhumeta.github.io/notes-app/. It hol
 **Status:**
 
 - **The Markdown editor runs on its own.** Open `editor-demo/index.html` to try it. See [Running the editor on its own](#running-the-editor-on-its-own).
+- **Backup and sync with GitHub**, through the first app's sync. See [Backup and sync](#backup-and-sync-srcsync).
 - **The full screen runs in a browser tab, with sample notes.** Joplin's own data models, settings, commands, app state and Markdown renderer run on a SQLite database in the page, kept in the browser between visits. See [Running the full screen](#running-the-full-screen).
 
 ## What's here
@@ -202,6 +203,19 @@ Joplin files changed for the browser (each has a `Modified for notes-app` line):
 | `gui/NoteEditor/NoteEditor.tsx` | Loads the Rich Text and legacy Markdown editors only when used. |
 | `gui/WindowCommandsAndDialogs/commands/deleteFolder.ts`, `enableNoteEncryption.ts`, `gui/Sidebar/hooks/useOnRenderItem.tsx`, `gui/NoteList/utils/canManuallySortNotes.ts` | Wait for the (asynchronous) confirmation. |
 | `style.scss` | Lists only the copied components. |
+
+## Backup and sync (`src/sync/`)
+
+Joplin's own sync isn't used. The app syncs with the person's private GitHub repository through the first app's sync (`classic/js/`: GitHub API calls, line-by-line merging, conflict copies, deletions), unchanged, which keeps the notes as files in the browser's `notes-app` database (see `classic/README.md`). The two apps are on the same site, so they share that database and the GitHub connection, which is made in the first app.
+
+| File | What it does |
+| --- | --- |
+| `src/sync/noteFormat.ts` | A note as a Markdown file: title line and text, with a header (YAML front matter: `notebook`, `tags`, `todo`) only when needed, so the first app's notes read as they are. Unchanged notes keep their exact text. |
+| `src/sync/bridge.ts` | Keeps Joplin's notes in step with the sync database, both ways. Each linked pair remembers the content both sides last agreed on, which tells which side changed; if both did, the file wins and the app's version becomes a "(conflict copy)" note. Unchanged sample notes are left out. |
+| `src/sync/index.ts` | When to sync (see the main README), the Synchronise button, and the lines under it. |
+| `src/sync/classicEngine.ts` | Loads the first app's sync files, with their types. |
+
+`tests/browser/sync.test.js` checks it end to end against a fake GitHub (part of `npm run test:browser`), and `npm test` includes the file format's tests.
 
 ## Licence
 

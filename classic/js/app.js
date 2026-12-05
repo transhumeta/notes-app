@@ -163,7 +163,7 @@
   }
 
   function snippetOf(content) {
-    return content
+    return Sync.stripHeader(content)
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)

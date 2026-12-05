@@ -67,6 +67,9 @@ export interface StartOptions {
 	seed?: ()=> Promise<void>;
 	// Keep notes between visits (in IndexedDB). Default true.
 	persist?: boolean;
+	// What the Synchronise button does (Joplin's synchronize command). Without
+	// it, the button says that sync isn't available.
+	synchronize?: (cancel: boolean)=> Promise<void>;
 }
 
 export default class BrowserApplication {
@@ -187,7 +190,7 @@ export default class BrowserApplication {
 
 		this.initRedux();
 
-		this.replaceDesktopOnlyCommands();
+		this.replaceDesktopOnlyCommands(options);
 		initializeCommandService(this.store_, false);
 		this.registerBrowserCommands();
 		// Like Joplin desktop: only commands that appear in the menu can have shortcuts.
@@ -219,7 +222,7 @@ export default class BrowserApplication {
 	// doesn't have. Their buttons and menu items stay where Joplin puts them,
 	// and explain themselves when used. Components register some commands
 	// when they mount, so this applies to every registration.
-	private replaceDesktopOnlyCommands() {
+	private replaceDesktopOnlyCommands(options: StartOptions) {
 		const unavailable: Record<string, string> = {
 			synchronize: _('Sync between devices is not part of the browser version yet. Your notes are kept in this browser.'),
 			attachFile: _('Attachments are not part of the browser version yet.'),
@@ -234,7 +237,16 @@ export default class BrowserApplication {
 
 		const commandService = CommandService.instance();
 		const registerRuntime = commandService.registerRuntime.bind(commandService);
+		if (options.synchronize) delete unavailable.synchronize;
 		commandService.registerRuntime = (name: string, runtime: CommandRuntime, allowMultiple = false) => {
+			if (name === 'synchronize' && options.synchronize) {
+				const synchronize = options.synchronize;
+				return registerRuntime(name, {
+					...runtime,
+					// The sidebar passes true to cancel a running sync.
+					execute: async (_context, cancel = false) => synchronize(!!cancel),
+				}, allowMultiple);
+			}
 			if (!Object.prototype.hasOwnProperty.call(unavailable, name)) return registerRuntime(name, runtime, allowMultiple);
 			return registerRuntime(name, {
 				...runtime,

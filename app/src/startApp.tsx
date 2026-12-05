@@ -13,6 +13,7 @@ import installTouchContextMenu from '../platform/app/touchContextMenu';
 import { registerBundledScript } from '../packages/app-desktop/gui/utils/loadScript';
 import addSampleNotes from './sampleNotes';
 import addSharedNote from './shareTarget';
+import NotesSyncController from './sync';
 import { onStorageUnavailable } from '../platform/app/storage/snapshotStore';
 import shim, { ToastType } from '@joplin/lib/shim';
 import { _ } from '@joplin/lib/locale';
@@ -46,7 +47,12 @@ const main = async () => {
 	// Timing marks (performance.getEntriesByType('mark')), to see where start-up time goes.
 	performance.mark('notes-app:app-code-loaded');
 	const app = new BrowserApplication();
-	await app.start({ seed: addSampleNotes });
+	let sync: NotesSyncController | null = null;
+	await app.start({ seed: addSampleNotes, synchronize: cancel => sync?.synchronize(cancel) });
+
+	// Notes from the first app and from GitHub, before the screen shows.
+	sync = new NotesSyncController(app.store());
+	await sync.importNotes();
 
 	installEventHandlerOverrides();
 	installKeyboardShortcuts();
@@ -66,6 +72,7 @@ const main = async () => {
 	);
 	document.body.classList.add('nb-ready');
 	performance.mark('notes-app:ready');
+	sync.start();
 
 	onStorageUnavailable(() => {
 		void shim.showToast(_('This browser is not letting the page keep data here, so changes last until the page is closed.'), { type: ToastType.Info });
