@@ -199,8 +199,8 @@ const check = (name, ok, detail = '') => {
 	// 12. Features left out explain themselves
 	await page.click('.sidebar-sync-button');
 	await page.waitForTimeout(800);
-	check('Synchronise offers to connect GitHub when it isn\'t connected', (await popupText()).includes('Back up your notes to a private GitHub repository'));
-	await page.click('button:has-text("Cancel")');
+	check('Synchronise offers to connect GitHub when it isn\'t connected', await page.locator('.nb-backup-dialog #nb-backup-token').isVisible());
+	await page.click('.nb-backup-dialog button:has-text("Close")');
 	await page.waitForTimeout(300);
 
 	// 13. Everything is still there after a reload

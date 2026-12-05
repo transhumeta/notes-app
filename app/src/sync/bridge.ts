@@ -111,6 +111,11 @@ export default function runBridge(): Promise<BridgeResult> {
 	return running;
 }
 
+// For tests: set globalThis.notesAppDebugBridge = true to log each step.
+const debug = (...args: unknown[]) => {
+	if ((globalThis as { notesAppDebugBridge?: boolean }).notesAppDebugBridge) console.info('bridge:', ...args);
+};
+
 const bridgeOnce = async (): Promise<BridgeResult> => {
 	const result: BridgeResult = { appChanged: false, syncChanged: false };
 	const records = new Map((await NotesDB.getAll()).map(r => [r.id, r]));
@@ -142,6 +147,7 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 	const writeToApp = async (content: string, existingId: string | null, recordId: string, updatedAt: number) => {
 		const parsed = parseNote(content);
 		const parent_id = await notebooks.idOf(parsed.notebook);
+		debug(existingId ? 'update app note' : 'new app note', recordId, existingId, parsed.title);
 		const saved = await Note.save(existingId
 			? { id: existingId, parent_id, ...appFields(parsed) }
 			: { parent_id, ...appFields(parsed), user_created_time: createdFromId(recordId), user_updated_time: updatedAt });
@@ -150,7 +156,13 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 		return saved.id as string;
 	};
 
+	// What this pass removed, since the lists read at its start don't show it.
+	const trashedNotes = new Set<string>();
+	const removedRecords = new Set<string>();
+
 	const trashInApp = async (noteId: string) => {
+		debug('trash app note', noteId);
+		trashedNotes.add(noteId);
 		await Note.batchDelete([noteId], { toTrash: true, sourceDescription: 'Deleted on another device' });
 		result.appChanged = true;
 	};
@@ -178,6 +190,8 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 				// Deleted here, but changed on another device since: bring it back.
 				links[recordId] = { j: await writeToApp(record.content, null, recordId, record.updatedAt), c: record.content };
 			} else {
+				debug('delete record', recordId);
+				removedRecords.add(recordId);
 				await NotesDB.update(recordId, current => (!current ? undefined : current.sha ? { ...current, deleted: true, dirty: true, updatedAt: Date.now() } : null));
 				result.syncChanged = true;
 				delete links[recordId];
@@ -214,18 +228,19 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 	// Files with no note here yet: from another device, or written in the first app.
 	const linkedRecords = new Set(Object.keys(links));
 	for (const record of records.values()) {
-		if (linkedRecords.has(record.id) || record.deleted || !record.content.trim()) continue;
+		if (linkedRecords.has(record.id) || removedRecords.has(record.id) || record.deleted || !record.content.trim()) continue;
 		links[record.id] = { j: await writeToApp(record.content, null, record.id, record.updatedAt), c: record.content };
 	}
 
 	// Notes with no file yet: written here.
 	const linkedNotes = new Set(Object.values(links).map(l => l.j));
 	for (const note of appNotes) {
-		if (linkedNotes.has(note.id) || !isLive(note)) continue;
+		if (linkedNotes.has(note.id) || trashedNotes.has(note.id) || !isLive(note)) continue;
 		if (!note.title.trim() && !note.body.trim()) continue;
 		if (isUnchangedSample(note.title, note.body)) continue;
 		const content = serialiseNote(stateOf(note));
 		const record: ClassicNote = { id: NotesSync.newId(), content, updatedAt: note.user_updated_time || note.updated_time, sha: null, dirty: true, deleted: false };
+		debug('new record', record.id, note.id, note.title);
 		await NotesDB.put(record);
 		links[record.id] = { j: note.id, c: content };
 		result.syncChanged = true;
@@ -233,4 +248,20 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 
 	await NotesDB.kvSet(LINKS_KEY, links);
 	return result;
+};
+
+// The sync id (file name) of an app note, if it has one yet.
+export const recordIdOfNote = async (noteId: string) => {
+	const links = (await NotesDB.kvGet<Links>(LINKS_KEY)) ?? {};
+	return Object.keys(links).find(recordId => links[recordId].j === noteId) ?? null;
+};
+
+// Puts a file's content into an app note (restoring an earlier version). The
+// next pass sees the change and sends it like any edit.
+export const restoreNoteContent = async (noteId: string, content: string) => {
+	const parsed = parseNote(content);
+	const notebooks = new Notebooks(await Folder.modelSelectAll<FolderEntity>('SELECT id, title, parent_id FROM folders WHERE deleted_time = 0'));
+	const parent_id = await notebooks.idOf(parsed.notebook);
+	await Note.save({ id: noteId, parent_id, ...appFields(parsed) });
+	await Tag.setNoteTagsByTitles(noteId, parsed.tags);
 };

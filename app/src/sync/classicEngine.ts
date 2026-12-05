@@ -61,8 +61,50 @@ interface NotesSyncApi {
 	newId(): string;
 }
 
-const globals = globalThis as unknown as { NotesDB: NotesDBApi; NotesSync: NotesSyncApi };
+// A failed GitHub request. kind: network | auth | forbidden | notfound |
+// conflict | empty | ratelimit | http
+export interface GitHubError extends Error {
+	kind: string;
+	status?: number;
+}
+
+export interface RepoInfo {
+	name: string;
+	private: boolean;
+	default_branch?: string;
+	owner: { login: string };
+}
+
+export interface CommitInfo {
+	sha: string;
+	message: string;
+	date: string;
+}
+
+type TokenOnly = { token: string };
+
+interface GitHubApi {
+	getRepo(cfg: TokenOnly & { owner: string; repo: string }): Promise<RepoInfo>;
+	listRepos(cfg: TokenOnly): Promise<RepoInfo[]>;
+	getFile(cfg: GitHubConfig, path: string, ref?: string): Promise<{ content: string; sha: string } | null>;
+	listCommits(cfg: GitHubConfig, path: string, perPage?: number): Promise<CommitInfo[]>;
+	getCommit(cfg: GitHubConfig, sha: string): Promise<{ files: { filename: string; status: string }[]; parent: string | null }>;
+}
+
+interface NotesDBExtras {
+	kvDelete(key: string): Promise<void>;
+	updateAll(fn: (note: ClassicNote)=> ClassicNote | null | undefined): Promise<void>;
+}
+
+interface NotesSyncExtras {
+	exclusive<T>(fn: ()=> Promise<T>): Promise<T>;
+}
+
+const globals = globalThis as unknown as { NotesDB: NotesDBApi & NotesDBExtras; NotesSync: NotesSyncApi & NotesSyncExtras; GitHub: GitHubApi };
 export const NotesDB = globals.NotesDB;
 export const NotesSync = globals.NotesSync;
+export const GitHub = globals.GitHub;
+
+export const notePath = (recordId: string) => `notes/${recordId}.md`;
 
 export const gitHubConfig = async () => (await NotesDB.kvGet<GitHubConfig>('config')) ?? null;

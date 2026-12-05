@@ -1,3 +1,4 @@
+// Modified for notes-app on 2026-12-05 from Joplin d3e0bc8ffd06: adds registerAppDialog, so that the app's own dialogs (GitHub backup) open like Joplin's.
 import * as React from 'react';
 import { Dispatch } from 'redux';
 
@@ -8,13 +9,13 @@ import NoteLockMigrationDialog from '../../NoteLockMigrationDialog/Dialog';
 import EditFolderDialog from '../../EditFolderDialog/Dialog';
 import PdfViewer from '../../PdfViewer';
 
-interface RegisteredDialogProps {
+export interface RegisteredDialogProps {
 	themeId: number;
 	key: string;
 	dispatch: Dispatch;
 }
 
-interface RegisteredDialog {
+export interface RegisteredDialog {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Each dialog requires different customProps; the render functions intentionally spread an open shape
 	render: (props: RegisteredDialogProps, customProps: any)=> React.ReactNode;
 }
@@ -60,6 +61,11 @@ const appDialogs: Record<string, RegisteredDialog> = {
 			return <PdfViewer key={props.key} dispatch={props.dispatch} themeId={props.themeId} {...customProps}/>;
 		},
 	},
+};
+
+// Dialogs added by the app, opened with { type: 'DIALOG_OPEN', name, props }.
+export const registerAppDialog = (name: string, dialog: RegisteredDialog) => {
+	appDialogs[name] = dialog;
 };
 
 export default appDialogs;

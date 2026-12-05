@@ -1,4 +1,5 @@
 // Modified for notes-app on 2026-11-30 from Joplin d3e0bc8ffd06: removed the AI chat toolbar button.
+// Modified for notes-app on 2026-12-05 from Joplin d3e0bc8ffd06: adds the version history button (the note's versions on GitHub).
 import * as React from 'react';
 import CommandService from '@joplin/lib/services/CommandService';
 import ToolbarBase from '../ToolbarBase';
@@ -59,6 +60,7 @@ const mapStateToProps = (state: AppState, ownProps: ConnectProps) => {
 		'showSpellCheckerMenu',
 		'editAlarm',
 		'toggleVisiblePanes',
+		'showGitHubHistory',
 		'showNoteProperties',
 	];
 

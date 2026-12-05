@@ -105,7 +105,7 @@ const waitFor = async (fn, timeout = 30000) => {
 		await page.click('button:has-text("New note")');
 		await page.waitForTimeout(500);
 		await page.keyboard.type('Plan for Monday', { delay: 20 });
-		await page.keyboard.press('Tab');
+		await page.keyboard.press('Enter');
 		await page.keyboard.type('Book the room', { delay: 20 });
 		await page.waitForTimeout(2500);
 		await noteItem('Ideas').click();
@@ -141,6 +141,76 @@ const waitFor = async (fn, timeout = 30000) => {
 		check('a note deleted here is deleted on GitHub', await waitFor(() => !ghFile('# Plan for Monday'), 25000));
 
 		await page.screenshot({ path: path.join(shots, 'sync.png') });
+
+		// ---- Version history: an earlier version, restored, goes to GitHub as a new edit.
+		await page.click('text=All notes');
+		await noteItem('Shopping list').click();
+		await page.waitForTimeout(500);
+		await page.click('[title="Version history"]');
+		check('version history lists the note\'s versions', await waitFor(() => page.locator('.nb-history-list button').count().then(c => c >= 3), 15000));
+		await page.locator('.nb-history-list button').last().click();
+		check('an earlier version can be read', await waitFor(() => page.locator('.nb-history-body').innerText().then(t => t.trim() === 'milk\nbread'), 10000));
+		await page.screenshot({ path: path.join(shots, 'sync-history.png') });
+		await page.click('button:has-text("Restore this version")');
+		check('restoring it sends it to GitHub', await waitFor(() => gh.files.get('notes/20261101-090000-abcd.md') === '# Shopping list\nmilk\nbread', 30000), JSON.stringify(gh.files.get('notes/20261101-090000-abcd.md')));
+		check('and the note shows it', (await appNotes()).find(n => n.title === 'Shopping list')?.body === 'milk\nbread');
+
+		// ---- Restore a deleted note, from the GitHub button.
+		await page.click('.sidebar-backup-button');
+		await page.waitForSelector('.nb-backup-dialog');
+		check('the GitHub button shows the connection', (await page.locator('.nb-backup-dialog').innerText()).includes('tester/notes'));
+		await page.click('.nb-backup-dialog button:has-text("Restore deleted notes")');
+		const deletedRow = page.locator('.nb-backup-list li', { hasText: 'Plan for Monday' });
+		check('deleted notes are listed', await waitFor(() => deletedRow.count().then(c => c > 0), 15000));
+		await deletedRow.locator('button').click();
+		check('a deleted note comes back', await waitFor(async () => (await liveTitles()).includes('Plan for Monday'), 15000), JSON.stringify(await appNotes()));
+		check('and is on GitHub again', await waitFor(() => !!ghFile('# Plan for Monday'), 30000));
+		await page.waitForTimeout(3000);
+		const count = async title => (await liveTitles()).filter(t => t === title).length;
+		check('no note is duplicated', await count('Plan for Monday') === 1 && await count('Written offline') === 0 && await count('Shopping list') === 1,
+			JSON.stringify({ plan: await count('Plan for Monday'), offline: await count('Written offline'), shopping: await count('Shopping list') }));
+		await page.click('.nb-backup-dialog button:has-text("Show QR code for your phone")');
+		check('the phone QR code shows', await waitFor(() => page.locator('.nb-backup-qr-code svg').count().then(c => c === 1), 10000));
+		await page.screenshot({ path: path.join(shots, 'sync-backup-dialog.png') });
+		await page.click('.nb-backup-dialog button:has-text("Close")');
+
+		// ---- Another device: connected in the app itself.
+		const contextB = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true });
+		await contextB.route('https://api.github.com/**', r => gh.handle(r));
+		const pageB = await contextB.newPage();
+		pageB.on('pageerror', e => errors.push(`B: ${e}`));
+		await pageB.goto(BASE);
+		await pageB.waitForSelector('body.nb-ready', { timeout: 60000 });
+		await pageB.click('.nb-phone-back').catch(() => {});
+		await pageB.click('.sidebar-sync-button');
+		check('Synchronise, not connected, opens the GitHub setup', await waitFor(() => pageB.locator('.nb-backup-dialog #nb-backup-token').isVisible(), 10000));
+		check('with the token link filled in', (await pageB.getAttribute('.nb-backup-link-button', 'href')).startsWith('https://github.com/settings/personal-access-tokens/new?'));
+		await pageB.fill('#nb-backup-token', 'wrong-token');
+		await pageB.click('.nb-backup-dialog button:has-text("Connect")');
+		check('a wrong token is explained', await waitFor(() => pageB.locator('.nb-backup-error').innerText().then(t => t.includes('didn\'t accept this token')), 10000));
+		await pageB.screenshot({ path: path.join(shots, 'sync-connect-phone.png') });
+		await pageB.fill('#nb-backup-token', 'good-token');
+		await pageB.click('.nb-backup-dialog button:has-text("Connect")');
+		check('the right token connects', await waitFor(() => pageB.locator('.nb-backup-dialog').innerText().then(t => t.includes('Connected to tester/notes')), 15000));
+		const titlesB = () => pageB.evaluate(() => window.joplinApp.database().selectAll('SELECT title FROM notes WHERE deleted_time = 0')).then(r => r.map(n => n.title));
+		check('and the notes arrive', await waitFor(async () => {
+			const t = await titlesB();
+			return t.includes('Shopping list') && t.includes('Lisbon') && t.includes('Plan for Monday');
+		}, 30000));
+		await pageB.click('.nb-backup-dialog button:has-text("Close")');
+		await contextB.close();
+
+		// ---- A phone set up from the QR code (the link it holds).
+		const contextC = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 412, height: 860 } });
+		await contextC.route('https://api.github.com/**', r => gh.handle(r));
+		const pageC = await contextC.newPage();
+		pageC.on('pageerror', e => errors.push(`C: ${e}`));
+		await pageC.goto(`${BASE}#connect=tester%2Fnotes&t=good-token&a=1700000000000&x=1900000000000`);
+		await pageC.waitForSelector('body.nb-ready', { timeout: 60000 });
+		check('the QR link connects a phone', await waitFor(() => pageC.evaluate(() => window.joplinApp.database().selectAll('SELECT title FROM notes WHERE deleted_time = 0')).then(r => r.some(n => n.title === 'Lisbon')), 30000));
+		check('and the token leaves the address bar', !pageC.url().includes('good-token'), pageC.url());
+		check('the token\'s expiry date comes from the other device', await pageC.evaluate(() => self.NotesDB.kvGet('config').then(c => c.tokenExpires)) === 1900000000000);
+		await contextC.close();
 
 		// ---- The first app still reads the notes, header or not.
 		await page.goto(`${BASE}classic/`);

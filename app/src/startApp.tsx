@@ -14,6 +14,8 @@ import { registerBundledScript } from '../packages/app-desktop/gui/utils/loadScr
 import addSampleNotes from './sampleNotes';
 import addSharedNote from './shareTarget';
 import NotesSyncController from './sync';
+import registerBackupUi from './sync/ui/register';
+import { takeConnectLink } from './sync/connection';
 import { onStorageUnavailable } from '../platform/app/storage/snapshotStore';
 import shim, { ToastType } from '@joplin/lib/shim';
 import { _ } from '@joplin/lib/locale';
@@ -46,6 +48,9 @@ const showStartupError = (error: Error) => {
 const main = async () => {
 	// Timing marks (performance.getEntriesByType('mark')), to see where start-up time goes.
 	performance.mark('notes-app:app-code-loaded');
+	// A link from the phone QR code (#connect=...): read and removed from the
+	// address first, before anything else reads it.
+	const connectLink = takeConnectLink();
 	const app = new BrowserApplication();
 	let sync: NotesSyncController | null = null;
 	await app.start({ seed: addSampleNotes, synchronize: cancel => sync?.synchronize(cancel) });
@@ -53,6 +58,7 @@ const main = async () => {
 	// Notes from the first app and from GitHub, before the screen shows.
 	sync = new NotesSyncController(app.store());
 	await sync.importNotes();
+	registerBackupUi(app.store());
 
 	installEventHandlerOverrides();
 	installKeyboardShortcuts();
@@ -73,6 +79,7 @@ const main = async () => {
 	document.body.classList.add('nb-ready');
 	performance.mark('notes-app:ready');
 	sync.start();
+	if (connectLink) void sync.connectFromLink(connectLink);
 
 	onStorageUnavailable(() => {
 		void shim.showToast(_('This browser is not letting the page keep data here, so changes last until the page is closed.'), { type: ToastType.Info });

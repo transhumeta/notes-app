@@ -1,4 +1,5 @@
 // Modified for notes-app on 2026-12-04 from Joplin d3e0bc8ffd06: adds a deep dark mode button next to Synchronise.
+// Modified for notes-app on 2026-12-05 from Joplin d3e0bc8ffd06: adds a GitHub backup button next to Synchronise.
 import * as React from 'react';
 import { StyledSyncReportText, StyledSyncReport, StyledSynchronizeButton, StyledRoot } from './styles';
 import Button, { ButtonLevel } from '../Button/Button';
@@ -95,6 +96,22 @@ const SidebarComponent = (props: Props) => {
 		/>
 	);
 
+	const backupLabel = _('Back up & sync with GitHub');
+	const backupButton = (
+		<Button
+			level={ButtonLevel.SidebarSecondary}
+			className='sidebar-backup-button'
+			iconName='fab fa-github'
+			iconLabel={backupLabel}
+			tooltip={backupLabel}
+			iconOnly
+			isSquare
+			onClick={() => {
+				void CommandService.instance().execute('showGitHubBackup');
+			}}
+		/>
+	);
+
 	const hasSyncReport = syncReportText.length > 0;
 
 	const syncReportComp = !hasSyncReport || !props.syncReportIsVisible ? null : (
@@ -124,6 +141,7 @@ const SidebarComponent = (props: Props) => {
 				{syncReportComp}
 				<div className='sidebar-bottom-buttons'>
 					<div className='sidebar-bottom-sync'>{syncButton}</div>
+					{backupButton}
 					{deepDarkButton}
 				</div>
 			</div>

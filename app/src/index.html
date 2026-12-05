@@ -35,7 +35,54 @@
 	.sidebar-bottom-buttons { display: flex; gap: 8px; align-items: stretch; }
 	.sidebar-bottom-sync { flex: 1; min-width: 0; }
 	.sidebar-bottom-sync > * { width: 100%; }
-	.sidebar-deep-dark-button { flex: none; }
+	.sidebar-deep-dark-button, .sidebar-backup-button { flex: none; }
+	/* Back up & sync and Version history dialogs (src/sync/ui/). */
+	.nb-backup-dialog { width: min(640px, calc(100vw - 24px)); max-width: none; }
+	.nb-history-dialog { width: min(920px, calc(100vw - 24px)); }
+	.nb-backup { font-family: var(--joplin-font-family, Roboto, system-ui, sans-serif); font-size: 14px; line-height: 1.5; color: var(--joplin-color); }
+	.nb-backup .dialog-content { max-height: calc(100vh - 200px); overflow: auto; }
+	.nb-backup p { margin: 0 0 10px; }
+	.nb-backup h2 { font-size: 15px; margin: 0 0 8px; }
+	.nb-backup a { color: var(--joplin-url-color, #155bda); }
+	.nb-backup-help { opacity: 0.8; font-size: 13px; }
+	.nb-backup-error { color: var(--joplin-color-error, #d00); }
+	.nb-backup-message { padding: 8px 10px; border-radius: 6px; background: var(--joplin-background-color3, rgba(127,127,127,0.12)); }
+	.nb-backup-steps { padding-left: 20px; margin: 10px 0; }
+	.nb-backup-steps > li { margin-bottom: 14px; }
+	.nb-backup-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+	.nb-backup-input { flex: 1; min-width: 12em; height: 32px; padding: 0 8px; box-sizing: border-box; border: 1px solid var(--joplin-divider-color, #ccc);
+		border-radius: 4px; background: var(--joplin-background-color); color: var(--joplin-color); font: inherit; }
+	.nb-backup-input.-date { flex: none; min-width: 0; }
+	.nb-backup label { display: block; margin: 4px 0; }
+	.nb-backup-row label { display: inline; }
+	.nb-backup-link-button { display: inline-block; padding: 6px 14px; border-radius: 4px; border: 1px solid currentColor; text-decoration: none; font-weight: 500; }
+	.nb-backup-choices { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; margin: 8px 0; }
+	.nb-backup-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+	.nb-backup-panel { margin: 12px 0; padding: 12px; border: 1px solid var(--joplin-divider-color, #ddd); border-radius: 6px; }
+	.nb-backup-qr-code { width: min(260px, 70vw); margin: 8px 0; background: #fff; }
+	.nb-backup-qr-code svg { display: block; width: 100%; height: auto; }
+	.nb-backup-list { list-style: none; margin: 0; padding: 0; }
+	.nb-backup-list li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--joplin-divider-color, #eee); }
+	.nb-backup-list-text { display: flex; flex-direction: column; min-width: 0; }
+	.nb-backup-list-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.nb-backup-text-button { border: 0; padding: 0; background: none; color: var(--joplin-url-color, #155bda); font: inherit; text-decoration: underline; cursor: pointer; }
+	.nb-backup-text-button.-danger { color: var(--joplin-color-error, #d00); }
+	.nb-backup-footer { display: flex; justify-content: flex-end; margin-top: 12px; }
+	.nb-history { display: flex; gap: 14px; align-items: flex-start; }
+	.nb-history-list { list-style: none; margin: 0; padding: 0; flex: 0 0 260px; max-height: 60vh; overflow: auto; }
+	.nb-history-list button { display: flex; flex-direction: column; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 4px;
+		background: none; color: inherit; font: inherit; cursor: pointer; }
+	.nb-history-list button:hover, .nb-history-list button[aria-current="true"] { background: var(--joplin-background-color3, rgba(127,127,127,0.15)); }
+	.nb-history-date { font-weight: 500; }
+	.nb-history-message { font-size: 12px; opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.nb-history-view { flex: 1; min-width: 0; }
+	.nb-history-title { font-size: 18px !important; }
+	.nb-history-body { white-space: pre-wrap; word-break: break-word; font: 13px/1.5 ui-monospace, monospace; max-height: 50vh; overflow: auto;
+		padding: 8px; border-radius: 4px; background: var(--joplin-background-color3, rgba(127,127,127,0.08)); }
+	@media (max-width: 639px) {
+		.nb-history { flex-direction: column; }
+		.nb-history-list { flex: none; width: 100%; max-height: 30vh; }
+	}
 	/* Column resize handles: nothing to resize on a phone. */
 	.nb-phone .resizableLayoutItem div[style*="col-resize"] { display: none; }
 	/* A long press opens Joplin's menu instead of selecting the item's text. */

@@ -8,8 +8,9 @@
 //   switch away from the app, and with the Synchronise button.
 // - Every 10 seconds while the app is open, it checks GitHub for changes from
 //   other devices (one small request when nothing changed).
-// - GitHub is connected in the first app (classic/), which has the token
-//   steps and the phone QR code; this app uses the same connection.
+// - GitHub is connected in the Back up & sync dialog (ui/BackupDialog.tsx),
+//   or by scanning the QR code another device shows. The connection is
+//   shared with the first app (classic/).
 import { Store } from 'redux';
 import shim, { ToastType } from '@joplin/lib/shim';
 import BaseModel from '@joplin/lib/BaseModel';
@@ -17,8 +18,8 @@ import Tag from '@joplin/lib/models/Tag';
 import { refreshFolders } from '@joplin/lib/folders-screen-utils';
 import { _ } from '@joplin/lib/locale';
 import { AppState } from '../../packages/app-desktop/app.reducer';
-import bridge from '../../platform/app-desktop/services/bridge';
 import { gitHubConfig, GitHubConfig, NotesSync, SyncMessage } from './classicEngine';
+import { connect, ConnectLink, DAY, TOKEN_WARNING } from './connection';
 import runBridge from './bridge';
 
 const QUIET_DELAY = 20 * 1000;
@@ -29,7 +30,7 @@ const WATCH_EVERY = 2000;
 
 const errorText = (message: SyncMessage) => {
 	switch (message.kind) {
-	case 'auth': return _('GitHub didn\'t accept the token. Connect again in the classic app (Synchronise shows how).');
+	case 'auth': return _('GitHub no longer accepts this device\'s token. It may have expired: add a new one (GitHub button, next to Synchronise).');
 	case 'forbidden': return _('The token can\'t write to the notes repository. Check its permissions on GitHub.');
 	case 'notfound': return _('The notes repository wasn\'t found on GitHub.');
 	case 'ratelimit': return _('GitHub asked to wait a little. Your notes are sent with the next sync.');
@@ -38,8 +39,23 @@ const errorText = (message: SyncMessage) => {
 	}
 };
 
+export interface SyncStatus {
+	config: GitHubConfig | null;
+	syncing: boolean;
+	lastSyncAt: number;
+	error: string | null;
+	errorKind: string | null;
+}
+
+let instance: NotesSyncController | null = null;
+export const syncController = () => instance;
+
 export default class NotesSyncController {
 	private config: GitHubConfig | null = null;
+	private syncing = false;
+	private lastSyncAt = 0;
+	private lastErrorKind: string | null = null;
+	private statusListeners = new Set<()=> void>();
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private firstPendingAt = 0;
 	private lastFullSync = 0;
@@ -47,7 +63,78 @@ export default class NotesSyncController {
 	private manual = false;
 	private lastError: string | null = null;
 
-	public constructor(private store: Store<AppState>) {}
+	public constructor(private store: Store<AppState>) {
+		instance = this;
+	}
+
+	public status(): SyncStatus {
+		return { config: this.config, syncing: this.syncing, lastSyncAt: this.lastSyncAt, error: this.lastError, errorKind: this.lastErrorKind };
+	}
+
+	public onStatus(listener: ()=> void) {
+		this.statusListeners.add(listener);
+		return () => this.statusListeners.delete(listener);
+	}
+
+	private statusChanged() {
+		for (const listener of this.statusListeners) listener();
+	}
+
+	public openBackup() {
+		this.store.dispatch({ type: 'DIALOG_OPEN', name: 'gitHubBackup' });
+	}
+
+	public openHistory(noteId: string) {
+		this.store.dispatch({ type: 'DIALOG_OPEN', name: 'gitHubHistory', props: { noteId } });
+	}
+
+	// After connecting (or a new token) in the dialog: sends everything now.
+	public async connected() {
+		this.config = await gitHubConfig();
+		this.lastError = null;
+		this.lastErrorKind = null;
+		this.report();
+		this.statusChanged();
+		await this.syncNow();
+	}
+
+	public async disconnected() {
+		this.config = null;
+		this.lastError = null;
+		this.lastErrorKind = null;
+		this.lastSyncAt = 0;
+		this.report();
+		this.statusChanged();
+	}
+
+	// After a version or a deleted note was restored.
+	public async restored() {
+		await this.bringIn();
+		await this.watchApp();
+		this.syncSoon(0);
+	}
+
+	// Opened from the QR code shown on another device.
+	public async connectFromLink(link: ConnectLink) {
+		try {
+			const { config } = await connect(link.owner, link.repo, link.token, link.dates);
+			void shim.showToast(_('Connected to %s. Your notes are syncing.', `${config.owner}/${config.repo}`), { type: ToastType.Success });
+			await this.connected();
+		} catch (error) {
+			void shim.showToast(_('This setup code didn\'t work (%s). Show a new QR code on your other device and scan it again.', (error as Error).message), { type: ToastType.Error });
+		}
+	}
+
+	// Two weeks before the token expires (GitHub doesn't let pages read the
+	// date: it is one year from when the token was added, or as corrected).
+	private warnAboutToken() {
+		const expires = this.config?.tokenExpires;
+		if (!expires || expires - Date.now() > TOKEN_WARNING) return;
+		const days = Math.ceil((expires - Date.now()) / DAY);
+		void shim.showToast(days > 0
+			? _('Your GitHub token expires in %d days. Add a new one so syncing doesn\'t stop: press the GitHub button next to Synchronise.', days)
+			: _('Your GitHub token may have expired. Add a new one: press the GitHub button next to Synchronise.'), { type: ToastType.Info });
+	}
 
 	// Before the screen shows: brings in the notes from the first app and from
 	// GitHub (as last synced on this device).
@@ -84,6 +171,7 @@ export default class NotesSyncController {
 		});
 		window.addEventListener('online', () => this.syncSoon(0));
 		this.syncSoon(0);
+		this.warnAboutToken();
 	}
 
 	// The Synchronise button (Joplin's synchronize command).
@@ -93,9 +181,8 @@ export default class NotesSyncController {
 			return;
 		}
 		this.config = await gitHubConfig();
-		if (!this.config) {
-			const open = await bridge().showConfirmMessageBox(_('Back up your notes to a private GitHub repository, and sync them between your devices?\n\nGitHub is connected in the classic app: choose "Set up sync" there and follow the steps (once per device; the classic app\'s settings can show a QR code for your phone). Then come back here: your notes are sent straight away.'), { buttons: [_('Open the classic app'), _('Cancel')] });
-			if (open) window.open(new URL('classic/', document.baseURI).href, '_blank');
+		if (!this.config || ['auth', 'forbidden', 'notfound'].includes(this.lastErrorKind ?? '')) {
+			this.openBackup();
 			return;
 		}
 		this.manual = true;
@@ -170,13 +257,19 @@ export default class NotesSyncController {
 	private async onSyncMessage(message: SyncMessage) {
 		switch (message.type) {
 		case 'sync-start':
+			this.syncing = true;
+			this.statusChanged();
 			this.store.dispatch({ type: 'SYNC_STARTED' });
 			break;
 		case 'sync-done':
 		case 'pulled':
 			await this.bringIn();
 			if (message.type === 'sync-done') {
+				this.syncing = false;
+				this.lastSyncAt = Date.now();
 				this.lastError = null;
+				this.lastErrorKind = null;
+				this.statusChanged();
 				this.store.dispatch({ type: 'SYNC_COMPLETED' });
 				this.report(Date.now());
 				if (this.manual) void shim.showToast(_('Your notes are backed up on GitHub.'), { type: ToastType.Success });
@@ -184,11 +277,15 @@ export default class NotesSyncController {
 			}
 			break;
 		case 'sync-error':
+			this.syncing = false;
+			this.statusChanged();
 			this.store.dispatch({ type: 'SYNC_COMPLETED' });
 			// A cancelled sync (the app went into the background) isn't an error.
 			if (message.kind === 'network' && document.visibilityState === 'hidden') break;
 			if (/abort/i.test(message.message ?? '')) break;
 			this.lastError = errorText(message);
+			this.lastErrorKind = message.kind ?? null;
+			this.statusChanged();
 			this.report(Date.now());
 			if (this.manual || message.kind === 'auth') void shim.showToast(this.lastError, { type: ToastType.Error });
 			this.manual = false;
@@ -197,8 +294,13 @@ export default class NotesSyncController {
 			void shim.showToast(_('"%s" was changed here and on another device. Both versions are kept: this one as a "(conflict copy)" note.', message.title ?? ''), { type: ToastType.Info });
 			break;
 		case 'config-changed':
+			// Connected, disconnected or a new token in the first app.
 			this.config = await gitHubConfig();
-			this.syncSoon(0);
+			this.lastError = null;
+			this.lastErrorKind = null;
+			this.report();
+			this.statusChanged();
+			if (this.config) this.syncSoon(0);
 			break;
 		}
 	}
