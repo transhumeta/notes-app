@@ -1,13 +1,13 @@
 {
   "name": "Notes",
   "short_name": "Notes",
-  "description": "Simple notes that work offline, saved as Markdown files in your own private GitHub repository.",
+  "description": "Notes in your browser: notebooks, tags, and a Markdown editor with preview. Works offline.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f6f5f1",
-  "theme_color": "#f6f5f1",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

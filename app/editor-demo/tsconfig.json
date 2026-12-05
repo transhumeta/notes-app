@@ -1,0 +1,31 @@
+{
+	// Type-checks and builds the standalone editor demo. Same compiler options
+	// as ../tsconfig.json, except that Joplin modules are looked up in
+	// shims/ (small working implementations) before stubs/ (types only).
+	"extends": "../tsconfig.json",
+	"compilerOptions": {
+		"lib": ["es2020", "dom", "dom.iterable"],
+		"paths": {
+			"@joplin/editor/*": ["packages/editor/*"],
+			"@joplin/lib/themes/type": ["packages/lib/themes/type"],
+			"@joplin/lib/*": ["shims/lib/*", "stubs/lib/*"],
+			"@joplin/renderer": ["stubs/renderer/index"],
+			"@joplin/renderer/*": ["stubs/renderer/*"],
+			"@joplin/utils": ["stubs/utils/index"],
+			"@joplin/utils/*": ["shims/utils/*", "stubs/utils/*"],
+			"@joplin/fork-uslug/*": ["packages/fork-uslug/*"]
+		}
+	},
+	"include": [
+		"main.ts",
+		"../shims/**/*.ts",
+		"../packages/editor/**/*.ts",
+		"../packages/fork-uslug/lib/*.ts"
+	],
+	"exclude": [
+		"../node_modules",
+		"../**/*.test.ts",
+		"../packages/editor/testing/**",
+		"../packages/editor/**/testing/**"
+	]
+}

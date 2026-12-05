@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Notes (classic)</title>
+  <meta name="description" content="Simple notes that work offline, with optional backup and sync to your own private GitHub repository.">
+  <meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#19191b" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="js/db.js" defer></script>
+  <script src="js/github.js" defer></script>
+  <script src="js/merge.js" defer></script>
+  <script src="js/markdown.js" defer></script>
+  <script src="js/sync.js" defer></script>
+  <script src="js/zip.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <main id="setup" class="setup" hidden>
+    <div class="setup-card">
+      <div class="setup-head">
+        <img src="icons/icon.svg" alt="" width="44" height="44">
+        <h1 id="setup-title">Back up &amp; sync</h1>
+        <button id="setup-done" type="button" class="btn small" hidden>Done</button>
+      </div>
+      <p id="setup-lede" class="lede"></p>
+
+      <section id="phone-section" class="setup-section" hidden>
+        <h2>Set up your phone</h2>
+        <p>Scan a code with your phone's camera to connect it to the same repository. No token needed on the phone.</p>
+        <button id="qr-show" type="button" class="btn">Show QR code</button>
+        <div id="qr-panel" class="qr-panel" hidden>
+          <div id="qr-code" class="qr-code" role="img" aria-label="QR code that connects another device to your notes"></div>
+          <p class="qr-warning">Anyone who sees this code can read your notes. It hides itself in <span id="qr-countdown">2:00</span>.</p>
+          <button id="qr-hide" type="button" class="btn small">Hide code</button>
+        </div>
+      </section>
+
+      <button id="replace-token-btn" type="button" class="btn" hidden>Replace token</button>
+
+      <form id="token-form" class="token-form" novalidate>
+        <ol class="steps">
+          <li>
+            <a id="token-link" class="btn github" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>
+              <span>Create a token on GitHub</span>
+            </a>
+            <p class="hint">GitHub opens with the settings filled in. Under <strong>Repository access</strong>, choose <strong>Only select repositories</strong> and pick your notes repository. Then click <strong>Generate token</strong> and copy it.</p>
+          </li>
+          <li>
+            <div class="paste-row">
+              <input id="setup-token" type="password" placeholder="Paste the token here" autocomplete="current-password" aria-label="GitHub access token">
+              <button id="paste-btn" type="button" class="btn">Paste</button>
+            </div>
+          </li>
+        </ol>
+
+        <div id="repo-picker" class="repo-picker" hidden>
+          <p>Which repository should hold your notes?</p>
+          <div id="repo-options" class="repo-options"></div>
+        </div>
+
+        <label id="repo-field" class="field" hidden>
+          <span>Repository</span>
+          <input id="setup-repo" type="text" placeholder="username/notes" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+
+        <p id="setup-error" class="form-error" role="alert" hidden></p>
+
+        <div class="setup-actions">
+          <button id="setup-submit" type="submit" class="btn primary">Connect</button>
+          <button id="setup-cancel" type="button" class="btn">Not now</button>
+        </div>
+      </form>
+
+      <div class="setup-device">
+        <p id="device-text"></p>
+        <button id="export-btn" type="button" class="btn">Download all notes (.zip)</button>
+        <div id="connected-extras" class="connected-extras" hidden>
+          <div class="token-expiry">
+            <span id="token-expiry-text"></span>
+            <button id="token-expiry-change" type="button" class="link-btn">Change date</button>
+          </div>
+          <label id="token-expiry-field" class="field" hidden>
+            <span>When does your token expire? (shown on GitHub's token page)</span>
+            <input id="token-expiry-input" type="date">
+          </label>
+          <button id="deleted-btn" type="button" class="btn">Restore deleted notes</button>
+          <div id="deleted-panel" class="deleted-panel" hidden>
+            <p id="deleted-status" role="status"></p>
+            <ul id="deleted-list" class="deleted-list"></ul>
+          </div>
+        </div>
+        <div id="disconnect-actions" class="disconnect-actions" hidden>
+          <button id="setup-disconnect" type="button" class="btn">Disconnect from GitHub</button>
+          <button id="setup-wipe" type="button" class="btn danger">Disconnect and remove notes from this device</button>
+        </div>
+      </div>
+
+      <p class="fineprint">Your token is stored only in this browser and is sent only to api.github.com.</p>
+    </div>
+  </main>
+
+  <div id="main" class="main" hidden>
+    <aside class="sidebar" aria-label="Notes">
+      <header class="bar">
+        <h1 class="brand">Notes</h1>
+        <button id="sync-btn" type="button" class="status" data-state="off">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="sync-label">Set up sync</span>
+        </button>
+        <button id="settings-btn" type="button" class="icon-btn" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </header>
+
+      <div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" type="search" placeholder="Search" aria-label="Search notes" autocomplete="off">
+      </div>
+
+      <div class="list-tools">
+        <label class="sort">
+          <span class="sr-only">Sort notes</span>
+          <select id="sort-select">
+            <option value="edited">Last edited</option>
+            <option value="created">Newest first</option>
+            <option value="title">Title A–Z</option>
+          </select>
+        </label>
+        <div id="tag-bar" class="tag-bar" role="group" aria-label="Filter by tag" hidden></div>
+      </div>
+
+      <div id="token-warning" class="nudge warn" hidden>
+        <p id="token-warning-text"></p>
+        <div class="nudge-actions">
+          <button id="token-warning-btn" type="button" class="btn small primary">Create a new token</button>
+        </div>
+      </div>
+
+      <div id="nudge" class="nudge" hidden>
+        <p><strong>Your notes are only on this device.</strong> Back them up to GitHub and sync them to your other devices.</p>
+        <div class="nudge-actions">
+          <button id="nudge-connect" type="button" class="btn small primary">Set up sync</button>
+          <button id="nudge-dismiss" type="button" class="btn small">Not now</button>
+        </div>
+      </div>
+
+      <ul id="note-list" class="note-list"></ul>
+      <p id="empty-list" class="empty" hidden></p>
+
+      <button id="new-btn" type="button" class="new-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>New note</span>
+      </button>
+    </aside>
+
+    <section class="editor-pane" aria-label="Editor">
+      <header class="bar editor-bar">
+        <button id="back-btn" type="button" class="icon-btn back-btn" aria-label="Back to notes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <span id="note-meta" class="note-status"></span>
+        <button id="pin-btn" type="button" class="icon-btn" aria-label="Pin note" aria-pressed="false" title="Pin to the top of the list (on this device)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+        </button>
+        <button id="preview-btn" type="button" class="icon-btn" aria-label="Preview formatting" aria-pressed="false" title="Preview formatting">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+        <button id="history-btn" type="button" class="icon-btn" aria-label="Version history" title="Version history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+        </button>
+        <button id="delete-btn" type="button" class="icon-btn" aria-label="Delete note" title="Delete note">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button>
+      </header>
+      <textarea id="editor" class="editor" placeholder="Title&#10;&#10;Start writing…" aria-label="Note" hidden></textarea>
+      <article id="preview" class="preview md" aria-label="Formatted note" hidden></article>
+
+      <section id="history-panel" class="history-panel" aria-labelledby="history-title" hidden>
+        <header class="history-head">
+          <h2 id="history-title">Version history</h2>
+          <button id="history-close" type="button" class="btn small">Close</button>
+        </header>
+        <p id="history-status" class="history-status" role="status"></p>
+        <ol id="history-list" class="history-list"></ol>
+        <div id="history-view" class="history-view" hidden>
+          <div class="history-view-head">
+            <span id="history-view-title"></span>
+            <button id="history-restore" type="button" class="btn small primary">Restore this version</button>
+          </div>
+          <article id="history-content" class="md" aria-label="Text of this version"></article>
+        </div>
+      </section>
+      <div id="no-note" class="no-note"><p>Select a note, or create a new one.</p></div>
+    </section>
+  </div>
+
+  <section class="notifications" aria-label="Notifications">
+    <div id="standby-banner" class="banner" role="status" hidden>
+      <span>Notes is open in another window.</span>
+      <button id="standby-btn" type="button" class="btn small">Use this window</button>
+    </div>
+
+    <div id="update-banner" class="banner" role="status" hidden>
+      <span>A new version is ready.</span>
+      <button id="update-btn" type="button" class="btn small">Reload</button>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+      <span id="toast-msg"></span>
+      <button id="toast-action" type="button" class="toast-action" hidden></button>
+    </div>
+  </section>
+</body>
+</html>
