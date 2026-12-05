@@ -1,4 +1,5 @@
 // Modified for notes-app on 2026-11-30 from Joplin d3e0bc8ffd06: removed semantic (AI embedding) search.
+// Modified for notes-app on 2026-12-05 from Joplin d3e0bc8ffd06: indexes changes 100 at a time (not 10), and lets the screen respond between batches: with hundreds of notes arriving at once from GitHub, the screen redrew after every batch without a break, freezing phones for seconds.
 import Logger from '@joplin/utils/Logger';
 import ItemChange from '../../models/ItemChange';
 import Setting from '../../models/Setting';
@@ -229,7 +230,7 @@ export default class SearchEngine {
 					WHERE item_type = ?
 					AND id > ?
 					ORDER BY id ASC
-					LIMIT 10
+					LIMIT 100
 				`,
 					[BaseModel.TYPE_NOTE, lastChangeId],
 				);
@@ -271,6 +272,7 @@ export default class SearchEngine {
 				await this.db().transactionExecBatch(queries);
 				Setting.setValue('searchEngine.lastProcessedChangeId', lastChangeId);
 				await Setting.saveAll();
+				await new Promise(resolve => setTimeout(resolve, 0));
 			}
 		} catch (error) {
 			this.logger().error('SearchEngine: Error while processing changes:', error);

@@ -56,6 +56,9 @@ export default class NotesSyncController {
 	private lastSyncAt = 0;
 	private lastErrorKind: string | null = null;
 	private statusListeners = new Set<()=> void>();
+	// While a sync downloads many notes, the ones already downloaded are
+	// added to the app every few seconds, not only at the end.
+	private progressTimer: ReturnType<typeof setInterval> | null = null;
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private firstPendingAt = 0;
 	private lastFullSync = 0;
@@ -258,6 +261,7 @@ export default class NotesSyncController {
 		switch (message.type) {
 		case 'sync-start':
 			this.syncing = true;
+			this.progressTimer ??= setInterval(() => void this.bringIn(), 5000);
 			this.statusChanged();
 			this.store.dispatch({ type: 'SYNC_STARTED' });
 			break;
@@ -265,6 +269,7 @@ export default class NotesSyncController {
 		case 'pulled':
 			await this.bringIn();
 			if (message.type === 'sync-done') {
+				this.stopProgress();
 				this.syncing = false;
 				this.lastSyncAt = Date.now();
 				this.lastError = null;
@@ -277,6 +282,7 @@ export default class NotesSyncController {
 			}
 			break;
 		case 'sync-error':
+			this.stopProgress();
 			this.syncing = false;
 			this.statusChanged();
 			this.store.dispatch({ type: 'SYNC_COMPLETED' });
@@ -303,6 +309,11 @@ export default class NotesSyncController {
 			if (this.config) this.syncSoon(0);
 			break;
 		}
+	}
+
+	private stopProgress() {
+		if (this.progressTimer) clearInterval(this.progressTimer);
+		this.progressTimer = null;
 	}
 
 	// Changes from other devices (written to the sync database) into the app.

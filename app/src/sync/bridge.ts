@@ -12,6 +12,7 @@ import BaseModel from '@joplin/lib/BaseModel';
 import Folder from '@joplin/lib/models/Folder';
 import Note from '@joplin/lib/models/Note';
 import Tag from '@joplin/lib/models/Tag';
+import NoteTag from '@joplin/lib/models/NoteTag';
 import { FolderEntity, NoteEntity } from '@joplin/lib/services/database/types';
 import { ClassicNote, NotesDB, NotesSync } from './classicEngine';
 import { DEFAULT_NOTEBOOK, NoteState, normaliseTags, parseNote, sameState, serialiseNote } from './noteFormat';
@@ -138,9 +139,38 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 
 	const isLive = (note: AppNote | undefined) => !!note && !note.deleted_time && !note.is_conflict;
 
+	// Lets the screen respond between notes when many arrive at once.
+	let written = 0;
+	const breathe = async () => {
+		if (++written % 10 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+	};
+
+	// Tags by lowercased title. Tags are added directly, without Joplin's
+	// Tag.addNote, which updates the sidebar for every tag of every note
+	// (30 ms a note, minutes for the hundreds of job notes); the caller
+	// refreshes the tag list once.
+	const tagIds = new Map<string, string>();
+	for (const tag of await Tag.modelSelectAll<{ id: string; title: string }>('SELECT id, title FROM tags')) {
+		const key = normaliseTags([tag.title])[0];
+		if (key && !tagIds.has(key)) tagIds.set(key, tag.id);
+	}
+
 	const setTags = async (noteId: string, tags: string[]) => {
 		const current = normaliseTags(tagsByNote.get(noteId) ?? []);
-		if (current.join('\n') !== normaliseTags(tags).join('\n')) await Tag.setNoteTagsByTitles(noteId, tags);
+		const wanted = normaliseTags(tags);
+		if (current.join('\n') === wanted.join('\n')) return;
+		for (const title of wanted.filter(t => !current.includes(t))) {
+			let tagId = tagIds.get(title);
+			if (!tagId) {
+				tagId = (await Tag.save({ title }, { userSideValidation: true, dispatchUpdateAction: false })).id as string;
+				tagIds.set(title, tagId);
+			}
+			await NoteTag.save({ tag_id: tagId, note_id: noteId }, { dispatchUpdateAction: false });
+		}
+		for (const title of current.filter(t => !wanted.includes(t))) {
+			const tagId = tagIds.get(title);
+			if (tagId) await Tag.removeNote(tagId, noteId);
+		}
 	};
 
 	// The file's version into the app: a new note, or over an existing one.
@@ -148,11 +178,15 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 		const parsed = parseNote(content);
 		const parent_id = await notebooks.idOf(parsed.notebook);
 		debug(existingId ? 'update app note' : 'new app note', recordId, existingId, parsed.title);
+		// No screen update per note (the caller refreshes the lists once):
+		// with hundreds of notes arriving, updating the note list after
+		// each one froze the app for minutes on phones.
 		const saved = await Note.save(existingId
 			? { id: existingId, parent_id, ...appFields(parsed) }
-			: { parent_id, ...appFields(parsed), user_created_time: createdFromId(recordId), user_updated_time: updatedAt });
+			: { parent_id, ...appFields(parsed), user_created_time: createdFromId(recordId), user_updated_time: updatedAt }, { dispatchUpdateAction: false });
 		await setTags(saved.id, parsed.tags);
 		result.appChanged = true;
+		await breathe();
 		return saved.id as string;
 	};
 
@@ -244,6 +278,7 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 		await NotesDB.put(record);
 		links[record.id] = { j: note.id, c: content };
 		result.syncChanged = true;
+		await breathe();
 	}
 
 	await NotesDB.kvSet(LINKS_KEY, links);

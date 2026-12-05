@@ -168,6 +168,12 @@ export default class BrowserApplication {
 		// syntax, an option in Joplin's settings. The browser version has no
 		// settings screen, so it is always on.
 		Setting.setValue('markdown.plugin.insert', true);
+		// Joplin's own note history (revisions, in this database) is off:
+		// every version is kept on GitHub instead (the clock button above the
+		// note). Collecting revisions after hundreds of notes arrived at once
+		// (the daily job notes) redrew the whole screen after each small batch,
+		// which froze phones for seconds.
+		Setting.setValue('revisionService.enabled', false);
 
 		setLocale(Setting.value('locale'));
 		this.applyDateFormats();
@@ -185,8 +191,9 @@ export default class BrowserApplication {
 		if (isEmpty && options.seed) {
 			await options.seed();
 		}
-		await SearchEngine.instance().syncTables();
-		performance.mark('notes-app:search-synced');
+		// The search index catches up in the background: after many notes
+		// arrived, waiting for it here delayed the start by seconds on phones.
+		void SearchEngine.instance().syncTables().then(() => performance.mark('notes-app:search-synced'));
 
 		this.initRedux();
 
