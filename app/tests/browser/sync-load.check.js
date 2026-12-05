@@ -157,7 +157,16 @@ const server = http.createServer((req, res) => {
 	}
 	await timeIt('open another note', () => page.locator('.note-list-item').nth(9).click());
 	await timeIt('show the Jobs notebook', () => page.locator('.sidebar .list-item-container', { hasText: 'Jobs' }).first().click());
-	await timeIt('open a job note', () => page.locator('.note-list-item').nth(3).click());
+	const big = page.locator('.note-list-item', { hasText: 'Jobberman jobs' });
+	if (await big.count()) {
+		await timeIt('open the Jobberman jobs note', () => big.first().click());
+		await page.waitForTimeout(3000);
+		await timeIt('scroll the Jobberman jobs note', () => page.mouse.wheel(0, 20000));
+		await timeIt('open another note', () => page.locator('.sidebar .list-item-container', { hasText: 'All notes' }).first().click().then(() => page.locator('.note-list-item').nth(1).click()));
+		await timeIt('open the Jobberman jobs note again', () => page.locator('.note-list-item', { hasText: 'Jobberman jobs' }).first().click());
+	} else {
+		await timeIt('open a job note', () => page.locator('.note-list-item').nth(3).click());
+	}
 	await timeIt('scroll the list', () => page.mouse.wheel(0, 3000));
 	await timeIt('type a letter in the editor', async () => {
 		await page.click('.cm-content');

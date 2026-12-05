@@ -194,10 +194,13 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 	const trashedNotes = new Set<string>();
 	const removedRecords = new Set<string>();
 
+	// Notes deleted elsewhere go to the Trash together at the end of the
+	// loop below: one by one, hundreds of them redrew the screen each time.
+	const toTrash: string[] = [];
 	const trashInApp = async (noteId: string) => {
 		debug('trash app note', noteId);
 		trashedNotes.add(noteId);
-		await Note.batchDelete([noteId], { toTrash: true, sourceDescription: 'Deleted on another device' });
+		toTrash.push(noteId);
 		result.appChanged = true;
 	};
 
@@ -258,6 +261,8 @@ const bridgeOnce = async (): Promise<BridgeResult> => {
 			}
 		}
 	}
+
+	if (toTrash.length) await Note.batchDelete(toTrash, { toTrash: true, sourceDescription: 'Deleted on another device' });
 
 	// Files with no note here yet: from another device, or written in the first app.
 	const linkedRecords = new Set(Object.keys(links));
