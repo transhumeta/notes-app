@@ -13,9 +13,9 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <script>
 if (!navigator.serviceWorker || !navigator.serviceWorker.controller) {
-	for (const [rel, file, as] of [["modulepreload","app-PM6FYEQ7.js",null],["modulepreload","chunk-5PKVWDB2.js",null],["modulepreload","chunk-5GA4NLWV.js",null],["modulepreload","chunk-BAULWYWB.js",null],["preload","sqlite3-URXJHUZK.wasm","fetch"],["preload","fa-regular-400-4KZ2TXH3.woff2","font"],["preload","fa-solid-900-MIABT3M5.woff2","font"],["preload","Roboto-Regular-I5N2TZHC.woff2","font"],["preload","Roboto-Medium-IV2TEAZM.woff2","font"],["preload","Roboto-Bold-IRZJDKEM.woff2","font"]]) {
+	for (const [rel, file, as] of [["modulepreload","app-WUF7O5XD.js",null],["modulepreload","chunk-5PKVWDB2.js",null],["modulepreload","chunk-5GA4NLWV.js",null],["modulepreload","chunk-BAULWYWB.js",null],["preload","sqlite3-URXJHUZK.wasm","fetch"],["preload","fa-regular-400-4KZ2TXH3.woff2","font"],["preload","fa-solid-900-MIABT3M5.woff2","font"],["preload","Roboto-Regular-I5N2TZHC.woff2","font"],["preload","Roboto-Medium-IV2TEAZM.woff2","font"],["preload","Roboto-Bold-IRZJDKEM.woff2","font"]]) {
 		const link = document.createElement('link');
-		Object.assign(link, { rel, href: "https://cdn.jsdelivr.net/gh/transhumeta/notes-app@b8336638778a30971b2eee05f2d8da1962568905/assets/" + file, crossOrigin: 'anonymous' });
+		Object.assign(link, { rel, href: "assets/" + file, crossOrigin: 'anonymous' });
 		if (as) link.as = as;
 		document.head.append(link);
 	}
@@ -67,15 +67,15 @@ if (!navigator.serviceWorker || !navigator.serviceWorker.controller) {
 </div></div>
 <script>if (!navigator.serviceWorker || !navigator.serviceWorker.controller) document.querySelector('.nb-loading-note').hidden = false;</script>
 <div id="react-root"></div>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/transhumeta/notes-app@b8336638778a30971b2eee05f2d8da1962568905/assets/app-G6GIVSCC.css" onerror="this.onerror=null;this.href='assets/app-G6GIVSCC.css'">
+<link rel="stylesheet" href="assets/app-G6GIVSCC.css">
 <script type="module">
 // Loads the app from the first of these places that answers. The app reads
 // notesAppAssetBase to find its other files (the SQLite binary).
-const bases = ["https://cdn.jsdelivr.net/gh/transhumeta/notes-app@b8336638778a30971b2eee05f2d8da1962568905/assets/","assets/"];
+const bases = ["assets/"];
 for (const base of bases) {
 	try {
 		globalThis.notesAppAssetBase = base;
-		await import(new URL(base + "app-PM6FYEQ7.js", document.baseURI).href);
+		await import(new URL(base + "app-WUF7O5XD.js", document.baseURI).href);
 		break;
 	} catch (error) {
 		console.warn('Could not load the app from', base, error);
