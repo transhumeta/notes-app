@@ -174,6 +174,10 @@ export default class BrowserApplication {
 		// (the daily job notes) redrew the whole screen after each small batch,
 		// which froze phones for seconds.
 		Setting.setValue('revisionService.enabled', false);
+		// Notes in the Trash are never deleted for good by themselves (Joplin
+		// can do it after 90 days). Deleted notes are also kept on GitHub, in
+		// archive/notes/ of the notes repository.
+		Setting.setValue('trash.autoDeletionEnabled', false);
 
 		setLocale(Setting.value('locale'));
 		this.applyDateFormats();
